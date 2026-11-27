@@ -6,21 +6,23 @@ import org.json.JSONException;
 import java.util.Set;
 
 final class RuntimeOptions {
-    static final String[] KEYS={"torrentApp","inputMode","startCategory","touchGestures","wallpaperSource","wallpaperAuto","wallpaperHours","vpnApp","vpnMode","vpnTunnel","controlStyle"};
+    static final String[] KEYS={"idleMinutes","idlePercent","fontFamily","torrentApp","inputMode","startCategory","touchGestures","wallpaperSource","wallpaperAuto","wallpaperHours","vpnApp","vpnMode","vpnTunnel","controlStyle"};
     static final String[] INPUT_MODES={"auto","tv","touch"};
     static final String[] INPUT_LABELS={"Авто","ТВ-пульт","Сенсор"};
     static boolean touch(String mode,boolean lastTouch){return mode.equals("touch")||(!mode.equals("tv")&&lastTouch);}
     static final String[] SOURCES={"off","bing","reddit_earth","reddit_space"};
     static final String[] SOURCE_LABELS={"Без сетевых обоев","Bing · изображение дня","Reddit · EarthPorn (OAuth)","Reddit · SpacePorn (OAuth)"};
     static boolean managed(String key){for(String name:KEYS)if(name.equals(key))return true;return false;}
-    static JSONObject defaults()throws JSONException{return new JSONObject().put("torrentApp","").put("inputMode","auto").put("startCategory","tv").put("touchGestures",true).put("wallpaperSource","off").put("wallpaperAuto",false).put("wallpaperHours",24).put("vpnApp","").put("vpnMode","open").put("vpnTunnel","").put("controlStyle","outline");}
+    static JSONObject defaults()throws JSONException{return new JSONObject().put("idleMinutes",2).put("idlePercent",75).put("fontFamily","sans-serif").put("torrentApp","").put("inputMode","auto").put("startCategory","tv").put("touchGestures",true).put("wallpaperSource","off").put("wallpaperAuto",false).put("wallpaperHours",24).put("vpnApp","").put("vpnMode","open").put("vpnTunnel","").put("controlStyle","outline");}
     static void validate(JSONObject values,Set<String> categories)throws JSONException{
         for(String key:KEYS)if(values.has(key)){
             Object value=values.get(key);
-            if(key.equals("touchGestures")||key.equals("wallpaperAuto")){if(!(value instanceof Boolean))throw new JSONException("Параметр должен быть переключателем: "+key);}
+            if(key.equals("idleMinutes")||key.equals("idlePercent")){if(!(value instanceof Integer)||(int)value<0||(int)value>(key.equals("idleMinutes")?60:90))throw new JSONException("Некорректное затемнение");}
+            else if(key.equals("touchGestures")||key.equals("wallpaperAuto")){if(!(value instanceof Boolean))throw new JSONException("Параметр должен быть переключателем: "+key);}
             else if(key.equals("wallpaperHours")){if(!(value instanceof Integer)||(int)value<6||(int)value>168)throw new JSONException("Обновление обоев: от 6 до 168 часов");}
             else{
                 if(!(value instanceof String))throw new JSONException("Некорректный параметр: "+key);String text=(String)value;
+                if(key.equals("fontFamily")&&!java.util.Arrays.asList("sans-serif","serif","monospace","cursive","marck","custom").contains(text))throw new JSONException("Неизвестный шрифт");
                 if(key.equals("startCategory")&&!text.isEmpty()&&!categories.contains(text))throw new JSONException("Начальная категория отсутствует");
                 if(key.equals("torrentApp")&&!TorrentOpener.valid(text))throw new JSONException("Некорректное приложение для торрентов");
                 if(key.equals("inputMode")&&VisualStyle.index(INPUT_MODES,text)<0)throw new JSONException("Неизвестный режим ввода");

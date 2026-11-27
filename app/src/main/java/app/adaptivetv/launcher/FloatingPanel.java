@@ -23,11 +23,12 @@ final class FloatingPanel extends AlertDialog {
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);Window window=getWindow();if(window==null)return;
         android.graphics.drawable.Drawable background=panel.getBackground();
-        shadow=panel.getElevation();window.setBackgroundDrawable(background.getConstantState()==null?new ColorDrawable(Color.TRANSPARENT):background.getConstantState().newDrawable());window.getDecorView().setElevation(shadow);window.setWindowAnimations(0);
+        shadow=panel.getElevation();window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));window.getDecorView().setElevation(shadow);window.setWindowAnimations(0);
         float density=getContext().getResources().getDisplayMetrics().density;
         int screenWidth=getContext().getResources().getDisplayMetrics().widthPixels,screenHeight=getContext().getResources().getDisplayMetrics().heightPixels;
         int width=Math.min(screenWidth-(int)(32*density),Math.max((int)(300*density),(int)(screenWidth*.34f)));
-        window.setLayout(width,(int)(screenHeight*.84f));window.setGravity((right?Gravity.RIGHT:Gravity.LEFT)|Gravity.CENTER_VERTICAL);
+        panel.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec((int)(screenHeight*.84f),View.MeasureSpec.AT_MOST));
+        window.setLayout(width,Math.min((int)(screenHeight*.84f),panel.getMeasuredHeight()));window.setGravity((right?Gravity.RIGHT:Gravity.LEFT)|Gravity.CENTER_VERTICAL);
         WindowManager.LayoutParams attrs=window.getAttributes();attrs.x=(int)(20*density);attrs.dimAmount=.22f;window.setAttributes(attrs);window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
     }
     private View animatedView(){return getWindow()==null?panel:getWindow().getDecorView();}

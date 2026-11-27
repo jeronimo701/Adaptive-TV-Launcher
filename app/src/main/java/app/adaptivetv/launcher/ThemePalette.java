@@ -4,14 +4,14 @@ import android.content.SharedPreferences;
 
 /** Portable theme settings; no images, libraries or background tasks. */
 final class ThemePalette {
-    static final String[] IDS={"deck","arctic","forest","iris","sakura","sand","eink"};
-    static final String[] LABELS={"Deck · Neon Orange","Арктика","Лес","Ирис","Сакура","Песок","Электронная бумага"};
+    static final String[] IDS={"deck","arctic","forest","iris","sakura","sand","eink","amoled"};
+    static final String[] LABELS={"Deck · Neon Orange","Арктика","Лес","Ирис","Сакура","Песок","Электронная бумага","AMOLED"};
     static final String[] EFFECTS={"solid","gradient","shimmer","rainbow"};
     static final String[] EFFECT_LABELS={"Однотонная рамка","Статичный градиент","Плавный перелив","Радуга"};
     static final String[] COLOR_KEYS={"themeBackgroundColor","themeSurfaceColor","themeTextColor","themeMutedColor","themeAccentColor"};
     static final String[] KEYS={"themeId","iconBorderColor","iconGradientColor","iconEffect","iconSpeed","shadow","themeBackgroundColor","themeSurfaceColor","themeTextColor","themeMutedColor","themeAccentColor"};
-    private static final int[] ACCENTS={0xffff9800,0xff71caff,0xff87d9a1,0xffb79aff,0xffffa6c7,0xffe7c480,0xff303030};
-    private static final int[] SECONDARY={0xffffcf70,0xffa79aff,0xff75d5cb,0xffff9ccf,0xffbaa7ff,0xffffa67e,0xff838383};
+    private static final int[] ACCENTS={0xffff9800,0xff71caff,0xff87d9a1,0xffb79aff,0xffffa6c7,0xffe7c480,0xff303030,0xffffb247};
+    private static final int[] SECONDARY={0xffffcf70,0xffa79aff,0xff75d5cb,0xffff9ccf,0xffbaa7ff,0xffffa67e,0xff838383,0xffa88aff};
     final String id,effect;final boolean outline;
     final int bg,panel,line,ink,muted,accent,secondary,border,selection,shadow,speed;
     ThemePalette(SharedPreferences prefs) { this(prefs.getAll()); }
@@ -28,7 +28,7 @@ final class ThemePalette {
     private static String value(java.util.Map<String,?> prefs,String key,String fallback){Object value=prefs.get(key);return value instanceof String?(String)value:fallback;}
     private static int value(java.util.Map<String,?> prefs,String key,int fallback){Object value=prefs.get(key);return value instanceof Integer?(int)value:fallback;}
     private static int blend(int base,int top,int amount){int result=0;for(int shift:new int[]{16,8,0})result|=((((base>>shift)&255)*(100-amount)+((top>>shift)&255)*amount)/100)<<shift;return result;}
-    static String canonical(String value){return value.equals("amoled")?"eink":value;}
+    static String canonical(String value){return value;}
     static boolean validId(String value){return VisualStyle.index(IDS,canonical(value))>=0;}
     static boolean validEffect(String value){return VisualStyle.index(EFFECTS,value)>=0;}
     static boolean validColor(String value){return value.isEmpty()||value.matches("#[A-Fa-f0-9]{6}");}

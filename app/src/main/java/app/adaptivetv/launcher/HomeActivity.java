@@ -93,7 +93,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
             handler.post(this::updateIconMotion);
         });
     }
-    private LinearLayout panelContent(String title){LinearLayout content=column();content.setPadding(dp(18),dp(18),dp(18),dp(18));content.setBackground(surface(PANEL,theme.line));content.setElevation(dp(theme.shadow));content.setClipToOutline(true);TextView heading=text(title,23,INK);heading.setTypeface(null,Typeface.BOLD);heading.setPadding(dp(6),dp(4),dp(6),dp(18));content.addView(heading);return content;}
+    private LinearLayout panelContent(String title){LinearLayout content=column();content.setPadding(dp(18),dp(18),dp(18),dp(18));content.setBackground(surface(PANEL,theme.line));content.setElevation(dp(theme.shadow));content.setClipToOutline(true);TextView heading=text(title,23,INK);heading.setTypeface(heading.getTypeface(),Typeface.BOLD);heading.setPadding(dp(6),dp(4),dp(6),dp(18));content.addView(heading);return content;}
     private LinearLayout panelRow(String title,String subtitle,String glyph){
         LinearLayout row=horizontal();row.setPadding(dp(10),dp(8),dp(10),dp(8));row.setMinimumHeight(dp(64));row.setBackground(surface(PANEL,0));
         row.addView(icon(glyph),new LinearLayout.LayoutParams(dp(40),dp(40)));LinearLayout labels=column();labels.setGravity(Gravity.CENTER_VERTICAL);labels.setPadding(dp(12),0,0,0);
@@ -103,7 +103,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private void showAppPanel(){
         if(appPanel!=null&&appPanel.isShowing()){focusAppPanel();return;}
         int initialSelection=selectedApp;
-        LinearLayout content=panelContent(currentCategory().title);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);appPanelList=column();scroll.addView(appPanelList);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));appPanelRows.clear();
+        LinearLayout content=panelContent(currentCategory().title);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);appPanelList=column();scroll.addView(appPanelList);content.addView(scroll,new LinearLayout.LayoutParams(-1,-2));appPanelRows.clear();
         List<AppEntry> entries=currentApps();for(int i=0;i<entries.size();i++){final int index=i;AppEntry app=entries.get(i);
             LinearLayout row=panelRow(app.label,i==0?(store.pin(currentCategory()).equals(app.id)?"Основное · закреплено":"Основное · по релевантности"):"Приоритет "+(i+1),"tv");row.setAlpha(Math.max(.40f,1f-i*.16f));
             row.setOnFocusChangeListener((v,focused)->{v.setAlpha(focused?1:Math.max(.40f,1f-index*.16f));v.setBackground(surface(focused?theme.selection:PANEL,focused?ACCENT:0));if(focused){selectedApp=index;alternativeMode=true;render();}handler.post(this::updateIconMotion);});
@@ -146,7 +146,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private boolean compact, touchMode, lastTouch, gestureCaptured, gestureRejected;
     private String inputMode(){return store.settings().getString("inputMode","auto");}
     private boolean touchInput(){return RuntimeOptions.touch(inputMode(),lastTouch);}
-    private void updateInput(boolean touch){lastTouch=touch;touchMode=touchInput();updateHints();}
+    private void updateInput(boolean touch){wakeIdle();lastTouch=touch;touchMode=touchInput();updateHints();}
     private void restoreFocus(View preferred){if(activeDialog!=null){if(activeDialog.isShowing()&&!(activeDialog instanceof FloatingPanel&&((FloatingPanel)activeDialog).closing()))WindowFocus.restore(activeDialog.getWindow().getDecorView(),preferred!=null?preferred:activeDialog.getListView());}else if(root!=null)WindowFocus.restore(root,preferred!=null?preferred:selectedRow<rowViews.size()?rowViews.get(selectedRow):null);}
     private float gestureX, gestureY;
     private int gestureRow = -1;
@@ -207,8 +207,12 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         if(firstRun&&state==null){startActivity(new Intent(this,OnboardingActivity.class));finish();}else if(!store.settings().getBoolean("onboardingDone",false))store.settings().edit().putBoolean("onboardingDone",true).apply();
     }
 
+    private View idleShade;
+    private final Runnable dimIdle=()->{if(resumed&&idleShade!=null&&(activeDialog==null||!activeDialog.isShowing()))idleShade.setAlpha(store.settings().getInt("idlePercent",75)/100f);};
+    private void wakeIdle(){handler.removeCallbacks(dimIdle);if(idleShade!=null)idleShade.setAlpha(0);if(resumed){int minutes=store.settings().getInt("idleMinutes",2);if(minutes>0)handler.postDelayed(dimIdle,minutes*60000L);}}
+    @Override public void onUserInteraction(){super.onUserInteraction();wakeIdle();}
     @Override protected void onResume() {
-        super.onResume(); resumed = true; confirmDown = false; handler.removeCallbacks(hold);
+        super.onResume(); resumed = true; wakeIdle(); confirmDown = false; handler.removeCallbacks(hold);
         if(!uiSignature.equals(signature())){layout=store.layout();buildUi();}
         refreshMotion(root); updateIconMotion();
         scenarioRunner.foregroundChanged(true);
@@ -216,7 +220,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     }
     @Override protected void onPause() {
         stopSplit();
-        resumed = false; stopIconMotion(); cancelMotion(root); scenarioRunner.foregroundChanged(false); confirmDown = false; handler.removeCallbacks(hold); handler.removeCallbacks(tick); super.onPause();
+        resumed = false; handler.removeCallbacks(dimIdle);stopIconMotion(); cancelMotion(root); scenarioRunner.foregroundChanged(false); confirmDown = false; handler.removeCallbacks(hold); handler.removeCallbacks(tick); super.onPause();
     }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
@@ -240,7 +244,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private TextView text(String value, int size, int color) {
         TextView view = new TextView(this); view.setText(value); view.setTextSize(size * (tuning == null ? 1 : tuning.textScale())); view.setTextColor(color);
         view.setTag(R.id.text_already_scaled,true);if(color==MUTED)view.setTag(R.id.text_role,"muted");else if(color==ACCENT)view.setTag(R.id.text_role,"accent");
-        view.setFontFeatureSettings("kern"); view.setIncludeFontPadding(false); return view;
+        FontChoice.apply(view);view.setFontFeatureSettings("kern"); view.setIncludeFontPadding(false); return view;
     }
     private GradientDrawable surface(int color, int stroke) {
         GradientDrawable result = new GradientDrawable(); result.setColor(color); result.setCornerRadius(dp(20));
@@ -351,7 +355,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         root.addView(status, new LinearLayout.LayoutParams(-1, dp(22)));
         hints = text("", 11, MUTED); updateHints();
         root.addView(hints, new LinearLayout.LayoutParams(-1, -2));
-        setContentView(root); createRows(); handler.removeCallbacks(tick); tick.run();
+        setContentView(root);idleShade=new View(this);idleShade.setBackgroundColor(android.graphics.Color.BLACK);idleShade.setAlpha(0);idleShade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);addContentView(idleShade,new android.view.ViewGroup.LayoutParams(-1,-1));wakeIdle();createRows(); handler.removeCallbacks(tick); tick.run();
         WindowFocus.tvTargets(root,inputMode().equals("tv"));
         if (ready) render();
         splitRaised=alternativeMode;splitPhase(alternativeMode?1:0);
@@ -656,7 +660,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private void showDrawer() {
         int count=0;for(AppEntry app:apps)if(store.category(app).equals(Category.INBOX.id))count++;
         String[] choices={"Все приложения","NEW · "+count,"Настройки","Поиск торрентов"},glyphs={"apps","new","system","search"};
-        LinearLayout content=panelContent("Меню"),list=column();ScrollView scroll=new ScrollView(this);scroll.addView(list);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout content=panelContent("Меню"),list=column();ScrollView scroll=new ScrollView(this);scroll.addView(list);content.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
         for(int i=0;i<choices.length;i++){final int index=i;LinearLayout row=panelRow(choices[i],null,glyphs[i]);list.addView(row,new LinearLayout.LayoutParams(-1,-2));row.setOnClickListener(v->{switch(index){case 0:showApps(false);break;case 1:showApps(true);break;case 2:showSettingsGroup();break;case 3:dismissDialogs();openTorrentSearch();break;}});}
         FloatingPanel drawer=new FloatingPanel(this,content,false,motionDuration());trackDialog(drawer);drawer.setOnKeyListener((d,code,event)->{if(code==KeyEvent.KEYCODE_DPAD_RIGHT){if(event.getAction()==KeyEvent.ACTION_UP)drawer.dismiss();return true;}return false;});drawer.show();WindowFocus.tvTargets(content,inputMode().equals("tv"));if(!touchInput())WindowFocus.restore(content,list.getChildAt(0));handler.post(this::updateIconMotion);
     }
@@ -778,16 +782,18 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         });
     }
 
+    private long installedAt(AppEntry app){try{return getPackageManager().getPackageInfo(app.component.getPackageName(),0).firstInstallTime;}catch(Exception error){return 0;}}
     private void showApps(boolean inboxOnly) {
         List<AppEntry> visible = new ArrayList<>();
         for (AppEntry app : apps) if (!inboxOnly || store.category(app).equals(Category.INBOX.id)) visible.add(app);
+        if(inboxOnly) visible.sort(Comparator.comparingLong((AppEntry a)->installedAt(a)).reversed().thenComparing(a->a.label));
         String[] labels = new String[visible.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = visible.get(i).label;
         if (labels.length == 0) { dialog("NEW").setMessage("Новых нераспределённых приложений нет.").setPositiveButton("Понятно", null).show(); return; }
         dialog(inboxOnly ? "NEW · распределить приложения" : "Все приложения").setItems(labels, (d, which) -> {
             AppEntry app = visible.get(which);
             if (inboxOnly) chooseDestination(app);
-            else dialog(app.label).setItems(new String[]{"Открыть", "Назначить категорию"}, (inner, action) -> { if (action == 0) launch(app); else chooseDestination(app); }).show();
+            else dialog(app.label).setItems(new String[]{"Открыть", "Назначить категорию", "Настройки приложения", "Удалить"}, (inner, action) -> { if (action == 0) launch(app); else if(action==1) chooseDestination(app); else {try{startActivity(new android.content.Intent(action==2?android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS:android.content.Intent.ACTION_DELETE,android.net.Uri.parse("package:"+app.component.getPackageName())));}catch(Exception error){status.setText("Не удалось открыть системное действие");}} }).show();
         }).setNegativeButton("Назад", null).show();
     }
 
@@ -801,10 +807,22 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private void chooseAppForCategory() {
         Category destination = currentCategory();
         List<AppEntry> available = new ArrayList<>(apps);
+        Comparator<AppEntry> checkedFirst=Comparator.comparingInt((AppEntry app)->store.category(app).equals(destination.id)?0:1).thenComparing(app->app.label,String.CASE_INSENSITIVE_ORDER);
+        available.sort(checkedFirst);
         String[] names = new String[available.size()]; for (int i = 0; i < names.length; i++) names[i] = available.get(i).label;
-        dialog("Добавить в «" + destination.title + "»").setItems(names, (d, which) -> {
-            store.assign(available.get(which), destination); selectedApp = 0; refreshRanking(); render();
-        }).setNegativeButton("Назад", null).show();
+        boolean[] checked=new boolean[available.size()];
+        for(int i=0;i<checked.length;i++)checked[i]=store.category(available.get(i)).equals(destination.id);
+        dialog("Добавить в «" + destination.title + "»").setMultiChoiceItems(names,checked,(d,which,value)->{
+            if(value)store.assign(available.get(which),destination);
+            else if(store.category(available.get(which)).equals(destination.id))store.assign(available.get(which),Category.INBOX);
+            AppEntry toggled=available.get(which);available.sort(checkedFirst);
+            android.widget.ListView list=((AlertDialog)d).getListView();
+            for(int i=0;i<names.length;i++){names[i]=available.get(i).label;checked[i]=store.category(available.get(i)).equals(destination.id);}
+            ((android.widget.BaseAdapter)list.getAdapter()).notifyDataSetChanged();list.clearChoices();
+            for(int i=0;i<available.size();i++)list.setItemChecked(i,store.category(available.get(i)).equals(destination.id));
+            list.setSelection(available.indexOf(toggled));
+            selectedApp=0;refreshRanking();render();
+        }).setNegativeButton("Готово",null).show();
     }
 
     private void showCategorySettings() {
@@ -932,7 +950,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
             }
             AlertDialog current=activeDialog;
             if(current!=null && current.isShowing()) { WindowFocus.dispatch(current,code); }
-            else { dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code)); dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code)); }
+            else { wakeIdle();dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code)); dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code)); }
         } else if(action.equals("select") || action.equals("launch")) {
             String id=command.getString("app"); AppEntry found=null;
             for(AppEntry app:apps) if(app.id.equals(id)) found=app;

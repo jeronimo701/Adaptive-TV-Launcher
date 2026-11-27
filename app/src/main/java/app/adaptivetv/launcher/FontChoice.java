@@ -1,0 +1,5 @@
+package app.adaptivetv.launcher;
+final class FontChoice {
+ static String cachedKey="";static android.graphics.Typeface cached;
+ static void apply(android.widget.TextView view){String family=view.getContext().getSharedPreferences("launcher",0).getString("fontFamily","sans-serif");try{String key=family+new java.io.File(view.getContext().getFilesDir(),"custom-font.ttf").lastModified();android.graphics.Typeface face=key.equals(cachedKey)?cached:family.equals("marck")?android.graphics.Typeface.createFromAsset(view.getContext().getAssets(),"fonts/MarckScript-Regular.ttf"):family.equals("custom")?android.graphics.Typeface.createFromFile(new java.io.File(view.getContext().getFilesDir(),"custom-font.ttf")):android.graphics.Typeface.create(family,android.graphics.Typeface.NORMAL);cachedKey=key;cached=face;view.setTypeface(face,view.getTypeface()==null?android.graphics.Typeface.NORMAL:view.getTypeface().getStyle());}catch(Exception ignored){view.setTypeface(android.graphics.Typeface.DEFAULT);}}
+}
