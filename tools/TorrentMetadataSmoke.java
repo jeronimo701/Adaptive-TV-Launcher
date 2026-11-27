@@ -1,0 +1,4 @@
+package app.adaptivetv.launcher;
+public final class TorrentMetadataSmoke {
+    public static void main(String[] args)throws Exception{String text=java.nio.file.Files.readString(java.nio.file.Path.of(args[0])).replace("\uFEFF","");java.util.List<TorrentClient.Hit> hits=TorrentClient.parse(text);int seeds=0,peers=0,quality=0,dates=0,bitrates=0;for(TorrentClient.Hit hit:hits){if(hit.seeds>=0)seeds++;if(hit.info.peers>=0)peers++;if(hit.info.height>0)quality++;if(hit.info.published>0&&hit.info.updated>0)dates++;if(hit.info.bitrate>0)bitrates++;}System.out.println("Parsed="+hits.size()+" seeds="+seeds+" peers="+peers+" quality="+quality+" dates="+dates+" bitrate="+bitrates);for(String mode:TorrentInfo.SORTS)TorrentInfo.sort(hits,mode);System.out.println("All "+TorrentInfo.SORTS.length+" sort modes completed; no torrent or media downloaded.");}
+}

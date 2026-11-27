@@ -1,0 +1,19 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#FF9800</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#080808</item>
+        <item name="android:navigationBarColor">#080808</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <style name="ThemeArctic" parent="AppTheme"><item name="android:colorAccent">#71CAFF</item></style>
+    <style name="ThemeForest" parent="AppTheme"><item name="android:colorAccent">#87D9A1</item></style>
+    <style name="ThemeIris" parent="AppTheme"><item name="android:colorAccent">#B79AFF</item></style>
+    <style name="ThemeSakura" parent="AppTheme"><item name="android:colorAccent">#FFA6C7</item></style>
+    <style name="ThemeSand" parent="AppTheme"><item name="android:colorAccent">#E7C480</item></style>
+    <style name="ThemeAmoled" parent="AppTheme"><item name="android:colorAccent">#FFB247</item><item name="android:windowBackground">#000000</item></style>
+    <style name="ThemeEink" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:fontFamily">sans</item><item name="android:colorAccent">#303030</item><item name="android:windowBackground">#DADADA</item><item name="android:windowNoTitle">true</item></style>
+</resources>
+

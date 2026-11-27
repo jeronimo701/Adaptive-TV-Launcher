@@ -1,0 +1,44 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'app.adaptivetv.launcher'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.adaptivetv.launcher'
+        minSdk 26
+        targetSdk 35
+        versionCode 15
+        versionName '0.6.6'
+        testInstrumentationRunner 'app.adaptivetv.launcher.LauncherTestRunner'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildTypes { release { minifyEnabled false } }
+}
+
+dependencies {
+    implementation 'com.google.zxing:core:3.4.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20160810'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+    // Align the test stack with the versions already used by the sibling Android projects.
+    androidTestImplementation 'androidx.annotation:annotation:1.8.1'
+    androidTestImplementation 'androidx.tracing:tracing:1.2.0'
+    androidTestImplementation 'androidx.lifecycle:lifecycle-common:2.8.7'
+    androidTestImplementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
+    androidTestImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0'
+}
+
+tasks.register('exportDebugApk') {
+    dependsOn 'assembleDebug'
+    doLast {
+        def destination = rootProject.file('dist')
+        destination.mkdirs()
+        def apk = new File(destination, "Adaptive-TV-Launcher-${android.defaultConfig.versionName}-debug.apk")
+        java.nio.file.Files.copy(layout.buildDirectory.file('outputs/apk/debug/app-debug.apk').get().asFile.toPath(), apk.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        def hash = java.security.MessageDigest.getInstance('SHA-256').digest(apk.bytes).encodeHex().toString()
+        new File(destination, 'SHA256.txt').text = "${hash}  ${apk.name}\n"
+    }
+}
+
