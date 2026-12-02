@@ -11,11 +11,12 @@
 | Android 8.0+ | 0.6.9 · debug APK | `app.adaptivetv.launcher` |
 
 
+
 ## Скриншоты
 
-Adaptive TV Launcher 0.6.8 на эмуляторе Android 15, компоновка 1280 × 720. Реальный главный экран приложения; набор установленных программ относится к тестовому устройству.
+Adaptive-TV-Launcher 0.6.9 на чистом эмуляторе Android 15.
 
-<p><img src="docs/screenshots/home-0.6.9.png" alt="Главный экран Adaptive TV Launcher 0.6.9" width="900"> </p>
+<img src="docs/screenshots/home-0.6.9.png" alt="Adaptive-TV-Launcher 0.6.9 — главный экран" width="900">
 
 
 ## Что умеет
