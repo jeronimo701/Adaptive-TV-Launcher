@@ -4,18 +4,18 @@
 
 Настраиваемый лаунчер для Android TV / Google TV: категории приложений, четыре компоновки, оформление и локальное веб-управление.
 
-**[Скачать 0.6.8](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/tag/v0.6.8) · [Последний релиз](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/latest) · [Что изменилось](CHANGELOG.md) · [Все проекты](https://jeronimo701.github.io/)**
+**[Скачать 0.6.9](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/tag/v0.6.9) · [Последний релиз](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/latest) · [Что изменилось](CHANGELOG.md) · [Все проекты](https://jeronimo701.github.io/)**
 
 | Требования | Версия | Пакет |
 |---|---|---|
-| Android 8.0+ | 0.6.8 · debug APK | `app.adaptivetv.launcher` |
+| Android 8.0+ | 0.6.9 · debug APK | `app.adaptivetv.launcher` |
 
 
 ## Скриншоты
 
 Adaptive TV Launcher 0.6.8 на эмуляторе Android 15, компоновка 1280 × 720. Реальный главный экран приложения; набор установленных программ относится к тестовому устройству.
 
-<p><img src="docs/screenshots/home-0.6.8.png" alt="Главный экран Adaptive TV Launcher 0.6.8" width="900"> </p>
+<p><img src="docs/screenshots/home-0.6.9.png" alt="Главный экран Adaptive TV Launcher 0.6.9" width="900"> </p>
 
 
 ## Что умеет
@@ -30,12 +30,11 @@ Adaptive TV Launcher 0.6.8 на эмуляторе Android 15, компонов�
 
 **Поиск и перенос.** Поиск раздач с выбором внешнего приложения, сценарии запуска и JSON-копии настроек.
 
-## Что нового в 0.6.8
+## Что нового в 0.6.9
 
-- Внешний вид настраивается проще: готовые темы находятся на первом экране, остальные параметры собраны в «Дополнительно».
-- В добавлении и переносе приложений используются галочки; выбранные приложения поднимаются наверх, изменения сохраняются сразу.
-- Добавлены затемнение неактивного главного экрана, новые варианты оформления и настройка шрифта, включая импорт TTF/OTF.
-- Уточнены боковые панели, порядок NEW и действия с приложениями. Системные настройки и удаление открываются через штатные экраны Android.
+- В окне добавления и переноса отмеченные приложения собираются сверху при открытии. Во время выбора список не перестраивается: фокус и прокрутка остаются на месте.
+- Исправлены возвраты из вложенных экранов и меню. Смена иконки больше не закрывает весь стек настроек.
+- Раздел «Дополнительно» остаётся раскрытым после применения оформления и выбора шрифта.
 
 ## Установка
 
@@ -43,7 +42,7 @@ Adaptive TV Launcher 0.6.8 на эмуляторе Android 15, компонов�
 
 | Файл | Скачать |
 |---|---|
-| `Adaptive-TV-Launcher-0.6.8-debug.apk` | [APK](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/download/v0.6.8/Adaptive-TV-Launcher-0.6.8-debug.apk) |
+| `Adaptive-TV-Launcher-0.6.9-debug.apk` | [APK](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/download/v0.6.9/Adaptive-TV-Launcher-0.6.9-debug.apk) |
 
 Сборки подписаны отладочным сертификатом. Для обновления поверх прежней установки подпись должна совпадать. Контрольные суммы — `SHA256SUMS.txt` в релизе.
 

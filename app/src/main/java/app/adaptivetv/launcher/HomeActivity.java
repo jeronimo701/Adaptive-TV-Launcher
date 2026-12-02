@@ -90,7 +90,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
             if(ready&&!isDestroyed())render();
             AlertDialog expected=activeDialog;
             handler.post(()->{if(!isDestroyed()&&resumed&&activeDialog==expected&&!touchInput())restoreFocus(previousFocus);});
-            handler.post(this::updateIconMotion);
+            handler.post(()->{if(dialogs.isEmpty()&&resumed&&!isDestroyed()&&!uiSignature.equals(signature()))buildUi();else updateIconMotion();});
         });
     }
     private LinearLayout panelContent(String title){LinearLayout content=column();content.setPadding(dp(18),dp(18),dp(18),dp(18));content.setBackground(surface(PANEL,theme.line));content.setElevation(dp(theme.shadow));content.setClipToOutline(true);TextView heading=text(title,23,INK);heading.setTypeface(heading.getTypeface(),Typeface.BOLD);heading.setPadding(dp(6),dp(4),dp(6),dp(18));content.addView(heading);return content;}
@@ -216,7 +216,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         if(!uiSignature.equals(signature())){layout=store.layout();buildUi();}
         refreshMotion(root); updateIconMotion();
         scenarioRunner.foregroundChanged(true);
-        handler.removeCallbacks(tick); tick.run(); loadInventory();
+        handler.removeCallbacks(tick); tick.run(); loadInventory();if(returnToSettings){returnToSettings=false;showSettingsGroup();}
     }
     @Override protected void onPause() {
         stopSplit();
@@ -648,12 +648,15 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     }
     private void recordLaunch(String app,long when){try{worker.execute(()->{LauncherStore log=new LauncherStore(getApplicationContext());try{log.record(app,when);}catch(RuntimeException error){handler.post(()->{if(resumed&&!isDestroyed())status.setText("Приложение открыто, но статистика не сохранена");});}finally{log.close();}});}catch(java.util.concurrent.RejectedExecutionException ignored){}}
 
-    private AlertDialog.Builder dialog(String title) {
+    private AlertDialog.Builder dialog(String title) {return dialog(title,false);}
+    private AlertDialog.Builder dialog(String title,boolean keepItems) {
         return new AlertDialog.Builder(new android.view.ContextThemeWrapper(this,theme.style())) {
+            private android.content.DialogInterface.OnClickListener itemAction;
+            @Override public AlertDialog.Builder setItems(CharSequence[] items,android.content.DialogInterface.OnClickListener listener){if(keepItems){itemAction=listener;return super.setItems(items,null);}return super.setItems(items,listener);}
             @Override public AlertDialog create() {
                 AlertDialog result=super.create(); trackDialog(result);
                 if(motionDuration()==0 && result.getWindow()!=null) result.getWindow().setWindowAnimations(0);
-                result.setOnShowListener(d->{dialogStyle.decorate(result);if(result.getWindow()!=null){result.getWindow().getDecorView().setElevation(dp(theme.shadow==0?0:theme.shadow+4));android.view.WindowManager.LayoutParams attrs=result.getWindow().getAttributes();attrs.dimAmount=.15f;result.getWindow().setAttributes(attrs);}handler.post(()->{if(activeDialog==result&&result.isShowing()&&!touchInput())restoreFocus(null);updateIconMotion();});});return result;
+                result.setOnShowListener(d->{dialogStyle.decorate(result);if(keepItems&&itemAction!=null&&result.getListView()!=null)result.getListView().setOnItemClickListener((parent,view,index,id)->itemAction.onClick(result,index));if(result.getWindow()!=null){result.getWindow().getDecorView().setElevation(dp(theme.shadow==0?0:theme.shadow+4));android.view.WindowManager.LayoutParams attrs=result.getWindow().getAttributes();attrs.dimAmount=.15f;result.getWindow().setAttributes(attrs);}handler.post(()->{if(activeDialog==result&&result.isShowing()&&!touchInput())restoreFocus(null);updateIconMotion();});});return result;
             }
         }.setTitle(title);
     }
@@ -664,7 +667,8 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         for(int i=0;i<choices.length;i++){final int index=i;LinearLayout row=panelRow(choices[i],null,glyphs[i]);list.addView(row,new LinearLayout.LayoutParams(-1,-2));row.setOnClickListener(v->{switch(index){case 0:showApps(false);break;case 1:showApps(true);break;case 2:showSettingsGroup();break;case 3:dismissDialogs();openTorrentSearch();break;}});}
         FloatingPanel drawer=new FloatingPanel(this,content,false,motionDuration());trackDialog(drawer);drawer.setOnKeyListener((d,code,event)->{if(code==KeyEvent.KEYCODE_DPAD_RIGHT){if(event.getAction()==KeyEvent.ACTION_UP)drawer.dismiss();return true;}return false;});drawer.show();WindowFocus.tvTargets(content,inputMode().equals("tv"));if(!touchInput())WindowFocus.restore(content,list.getChildAt(0));handler.post(this::updateIconMotion);
     }
-    private void openSettingsScreen(Class<? extends Activity> type){dismissDialogs();startActivity(new Intent(this,type));}
+    private boolean returnToSettings;
+    private void openSettingsScreen(Class<? extends Activity> type){returnToSettings=true;dismissDialogs();startActivity(new Intent(this,type));}
     private void showSettingsGroup(){String[] names={"Внешний вид","Поведение и запуск","Режим ввода","Веб-управление","Сценарии","Категории","Сохранение и перенос","Настройки Android","О лаунчере"};AlertDialog settings=dialog("Настройки").setItems(names,null).setNegativeButton("Назад",null).create();settings.show();settings.getListView().setOnItemClickListener((parent,view,index,id)->{switch(index){case 0:openSettingsScreen(ThemeEditorActivity.class);break;case 1:openSettingsScreen(PreferencesActivity.class);break;case 2:showInputMode();break;case 3:openSettingsScreen(WebAdminActivity.class);break;case 4:showScenarios();break;case 5:showCategoryManager();break;case 6:showBackupMenu();break;case 7:dismissDialogs();launch(new AppEntry("@settings","Настройки Android",null));break;case 8:showAbout();break;}});}
     private void showAbout(){dialog("О лаунчере").setMessage("Adaptive TV\n\nЛюбимые фильмы, телеканалы, YouTube и другие приложения — на одном домашнем экране. Открывайте нужное с пульта одним нажатием, а когда хочется другого — выбирайте стрелками.\n\nЛаунчер подбирает приложения по вашим привычкам. Закрепляйте любимые, создавайте свои разделы и выбирайте оформление. Настройки доступны на телевизоре и в браузере домашней сети.\n\nВерсия 0.6.6").setPositiveButton("Понятно",null).show();}
 
@@ -707,7 +711,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private void showLayoutChooser(){openSettingsScreen(ThemeEditorActivity.class);}
     private void showUiTuning(){openSettingsScreen(ThemeEditorActivity.class);}
     private void showBackupMenu() {
-        dialog("Сохранение и перенос").setItems(new String[]{"Сохранить копию на приставке", "Восстановить копию с приставки", "Экспорт настроек в файл", "Импорт настроек из файла"}, (d, which) -> {
+        dialog("Сохранение и перенос",true).setItems(new String[]{"Сохранить копию на приставке", "Восстановить копию с приставки", "Экспорт настроек в файл", "Импорт настроек из файла"}, (d, which) -> {
             try {
                 if (which == 0 || which == 2) {
                     String snapshot = SettingsBackup.create(store, getSharedPreferences("torrent-search", MODE_PRIVATE));
@@ -790,10 +794,10 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         String[] labels = new String[visible.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = visible.get(i).label;
         if (labels.length == 0) { dialog("NEW").setMessage("Новых нераспределённых приложений нет.").setPositiveButton("Понятно", null).show(); return; }
-        dialog(inboxOnly ? "NEW · распределить приложения" : "Все приложения").setItems(labels, (d, which) -> {
+        dialog(inboxOnly ? "NEW · распределить приложения" : "Все приложения",true).setItems(labels, (d, which) -> {
             AppEntry app = visible.get(which);
             if (inboxOnly) chooseDestination(app);
-            else dialog(app.label).setItems(new String[]{"Открыть", "Назначить категорию", "Настройки приложения", "Удалить"}, (inner, action) -> { if (action == 0) launch(app); else if(action==1) chooseDestination(app); else {try{startActivity(new android.content.Intent(action==2?android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS:android.content.Intent.ACTION_DELETE,android.net.Uri.parse("package:"+app.component.getPackageName())));}catch(Exception error){status.setText("Не удалось открыть системное действие");}} }).show();
+            else dialog(app.label,true).setItems(new String[]{"Открыть", "Назначить категорию", "Настройки приложения", "Удалить"}, (inner, action) -> { if (action == 0) launch(app); else if(action==1) chooseDestination(app); else {try{startActivity(new android.content.Intent(action==2?android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS:android.content.Intent.ACTION_DELETE,android.net.Uri.parse("package:"+app.component.getPackageName())));}catch(Exception error){status.setText("Не удалось открыть системное действие");}} }).show();
         }).setNegativeButton("Назад", null).show();
     }
 
@@ -815,19 +819,13 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         dialog("Добавить в «" + destination.title + "»").setMultiChoiceItems(names,checked,(d,which,value)->{
             if(value)store.assign(available.get(which),destination);
             else if(store.category(available.get(which)).equals(destination.id))store.assign(available.get(which),Category.INBOX);
-            AppEntry toggled=available.get(which);available.sort(checkedFirst);
-            android.widget.ListView list=((AlertDialog)d).getListView();
-            for(int i=0;i<names.length;i++){names[i]=available.get(i).label;checked[i]=store.category(available.get(i)).equals(destination.id);}
-            ((android.widget.BaseAdapter)list.getAdapter()).notifyDataSetChanged();list.clearChoices();
-            for(int i=0;i<available.size();i++)list.setItemChecked(i,store.category(available.get(i)).equals(destination.id));
-            list.setSelection(available.indexOf(toggled));
             selectedApp=0;refreshRanking();render();
         }).setNegativeButton("Готово",null).show();
     }
 
     private void showCategorySettings() {
         confirmDown = false;
-        dialog(currentCategory().title).setItems(new String[]{"Основное приложение", "Добавить / перенести приложение", "Статистика", "Переименовать категорию", "Удалить категорию", "Иконка категории"}, (d, which) -> {
+        dialog(currentCategory().title,true).setItems(new String[]{"Основное приложение", "Добавить / перенести приложение", "Статистика", "Переименовать категорию", "Удалить категорию", "Иконка категории"}, (d, which) -> {
             switch (which) {
                 case 0: choosePrimary(); break;
                 case 1: chooseAppForCategory(); break;
@@ -843,7 +841,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         LinearLayout gallery=column();gallery.setPadding(dp(12),dp(8),dp(12),dp(8));
         ScrollView scroll=new ScrollView(this);scroll.addView(gallery);
         AlertDialog picker=dialog("Иконка · "+category.title).setView(scroll).setNegativeButton("Назад",null)
-                .setNeutralButton("По умолчанию",(d,w)->{store.settings().edit().remove("categoryIcon:"+category.id).apply();buildUi();}).create();
+                .setNeutralButton("По умолчанию",(d,w)->{store.settings().edit().remove("categoryIcon:"+category.id).apply();uiSignature="";}).create();
         int columns=compact?3:5;LinearLayout line=null;View checked=null;
         String selected=CategoryIcons.resolve(category.id,store.settings().getString("categoryIcon:"+category.id,""));
         for(int index=0;index<CategoryIcons.ALL.length;index++){
@@ -852,7 +850,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
             boolean current=selected.equals(entry[0]);tile.setBackground(surface(PANEL,current?ACCENT:theme.line));
             tile.addView(icon(entry[0]),new LinearLayout.LayoutParams(dp(42),dp(42)));TextView label=text(entry[1],12,INK);label.setGravity(Gravity.CENTER);label.setMaxLines(2);tile.addView(label);
             tile.setContentDescription(entry[1]+(current?" · выбрано":""));actionable(tile);focusOutline(tile,ACCENT);
-            tile.setOnClickListener(v->{store.settings().edit().putString("categoryIcon:"+category.id,entry[0]).apply();picker.dismiss();buildUi();});
+            tile.setOnClickListener(v->{store.settings().edit().putString("categoryIcon:"+category.id,entry[0]).apply();picker.dismiss();uiSignature="";});
             LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-1,1);size.setMargins(dp(3),dp(3),dp(3),dp(3));line.addView(tile,size);if(current)checked=tile;
         }
         picker.show();if(picker.getWindow()!=null)picker.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(32),dp(760)),(int)(getResources().getDisplayMetrics().heightPixels*.84f));
@@ -904,13 +902,13 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private void removeCategory(Category category) {
         if (categories.size() <= 1) { dialog("Категории").setMessage("Оставьте хотя бы одну категорию.").setPositiveButton("Понятно", null).show(); return; }
         dialog("Удалить «" + category.title + "»?").setMessage("Приложения перейдут в NEW в левом меню. Установленные приложения не удаляются.")
-                .setPositiveButton("Удалить категорию", (d, which) -> { store.removeCategory(category, apps); selectedApp = 0; alternativeMode = false; refreshRanking(); render(); })
+                .setPositiveButton("Удалить категорию", (d, which) -> { store.removeCategory(category, apps); selectedApp = 0; alternativeMode = false; refreshRanking(); render();dismissDialogs();showCategoryManager(); })
                 .setNegativeButton("Отмена", null).show();
     }
     private void showScenarios() {
         List<Scenario> scenarios=store.scenarios(); List<String> labels=new ArrayList<>(); labels.add("Состояние / отмена");
         for(Scenario scenario:scenarios) labels.add(scenario.name);
-        dialog("Сценарии · для выбранного приложения").setItems(labels.toArray(new String[0]),(d,which) -> {
+        dialog("Сценарии · для выбранного приложения",true).setItems(labels.toArray(new String[0]),(d,which) -> {
             if(which==0) {
                 AlertDialog.Builder info=dialog("Сценарий").setMessage(scenarioRunner.message()+"\n\nРедактор находится в веб-управлении. Открытие VPN-приложения не включает VPN автоматически.").setNegativeButton("Назад",null);
                 if(scenarioRunner.active()) info.setPositiveButton("Отменить",(inner,action) -> scenarioRunner.cancel());
