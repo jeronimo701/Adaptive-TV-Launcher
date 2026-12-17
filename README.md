@@ -2,22 +2,23 @@
 
 # Adaptive TV Launcher
 
-Настраиваемый лаунчер для Android TV / Google TV: категории приложений, четыре компоновки, оформление и локальное веб-управление.
+[**Скачать последнюю версию**](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/latest) · [Все выпуски](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases)
 
-**[Скачать 1.1.9](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/tag/v1.1.9) · [Последний релиз](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/latest) · [Что изменилось](CHANGELOG.md) · [Все проекты](https://jeronimo701.github.io/)**
+[![Добавить в Obtainium](docs/add-to-obtainium.svg)](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fadd%2Fhttps%3A%2F%2Fgithub.com%2Fjeronimo701%2FAdaptive-TV-Launcher)
+
+Для автоматических обновлений установите [Obtainium](https://github.com/ImranR98/Obtainium/releases/latest), затем нажмите кнопку выше и подтвердите добавление приложения.
+
+Настраиваемый лаунчер для Android TV / Google TV: категории приложений, четыре компоновки, оформление и локальное веб-управление.
 
 | Требования | Версия | Пакет |
 |---|---|---|
 | Android 8.0+ | 1.1.9 · release APK | `app.adaptivetv.launcher` |
-
-
 
 ## Скриншоты
 
 Adaptive-TV-Launcher 0.6.9 на чистом эмуляторе Android 15.
 
 <img src="docs/screenshots/home-0.6.9.png" alt="Adaptive-TV-Launcher 0.6.9 — главный экран" width="900">
-
 
 ## Что умеет
 
@@ -43,7 +44,7 @@ Adaptive-TV-Launcher 0.6.9 на чистом эмуляторе Android 15.
 - **Оформление**: встроенный Ubuntu с кириллицей, скругление карточек с предпросмотром и один видимый контур фокуса.
 - **Поиск торрентов**: при несовместимости Native API приложение может один раз повторить запрос через Jackett.
 
-Входы и возврат по аппаратной Home зависят от прошивки и назначения лаунчера основным. Полный список изменений — в [релизе 0.6.19](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/tag/v0.6.19).
+Входы и возврат по аппаратной Home зависят от прошивки и назначения лаунчера основным. Полный список изменений — в [истории изменений](CHANGELOG.md).
 
 ## Установка
 
@@ -51,7 +52,7 @@ Adaptive-TV-Launcher 0.6.9 на чистом эмуляторе Android 15.
 
 | Файл | Скачать |
 |---|---|
-| `Adaptive-TV-Launcher-1.1.9.apk` | [APK](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/download/v1.1.9/Adaptive-TV-Launcher-1.1.9.apk) |
+| APK последнего выпуска | [APK](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/latest) |
 
 APK версии 1.1.9 собран в release-режиме и подписан тем же сертификатом, что предыдущие публичные сборки. Его можно установить поверх 0.6.19 без удаления приложения. Перед ручным обновлением можно сохранить JSON-копию в «Настройки → Сохранение и перенос». Контрольная сумма — `SHA256SUMS.txt` в релизе.
 
