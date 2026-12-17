@@ -4,11 +4,11 @@
 
 Настраиваемый лаунчер для Android TV / Google TV: категории приложений, четыре компоновки, оформление и локальное веб-управление.
 
-**[Скачать 0.6.9](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/tag/v0.6.19) · [Последний релиз](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/latest) · [Что изменилось](CHANGELOG.md) · [Все проекты](https://jeronimo701.github.io/)**
+**[Скачать 1.1.9](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/tag/v1.1.9) · [Последний релиз](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/latest) · [Что изменилось](CHANGELOG.md) · [Все проекты](https://jeronimo701.github.io/)**
 
 | Требования | Версия | Пакет |
 |---|---|---|
-| Android 8.0+ | 0.6.19 · debug APK | `app.adaptivetv.launcher` |
+| Android 8.0+ | 1.1.9 · release APK | `app.adaptivetv.launcher` |
 
 
 
@@ -31,7 +31,11 @@ Adaptive-TV-Launcher 0.6.9 на чистом эмуляторе Android 15.
 
 **Поиск и перенос.** Поиск раздач с выбором внешнего приложения, сценарии запуска и JSON-копии настроек.
 
-## Что нового в 0.6.19
+## Версия 1.1.9
+
+1.1.9 — обычная релизная сборка со всеми изменениями 0.6.19, без флагов отладки и тестовой установки. Сертификат подписи сохранён для обновления без переустановки.
+
+## Что появилось после 0.6.9
 
 - **Источники ТВ** в правой кнопке главного экрана. В «Настройки → Источники» можно скрыть ненужные входы и дать своим названия; поиск торрентов остаётся доступен в левом меню.
 - **Списки приложений**: NEW можно очистить без удаления приложений; скрытое приложение можно вернуть в настройках.
@@ -47,22 +51,22 @@ Adaptive-TV-Launcher 0.6.9 на чистом эмуляторе Android 15.
 
 | Файл | Скачать |
 |---|---|
-| `Adaptive-TV-Launcher-0.6.19-debug.apk` | [APK](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/download/v0.6.19/Adaptive-TV-Launcher-0.6.19-debug.apk) |
+| `Adaptive-TV-Launcher-1.1.9.apk` | [APK](https://github.com/jeronimo701/Adaptive-TV-Launcher/releases/download/v1.1.9/Adaptive-TV-Launcher-1.1.9.apk) |
 
-Сборки подписаны отладочным сертификатом. Для обновления поверх прежней установки подпись должна совпадать. Контрольные суммы — `SHA256SUMS.txt` в релизе.
+APK версии 1.1.9 собран в release-режиме и подписан тем же сертификатом, что предыдущие публичные сборки. Его можно установить поверх 0.6.19 без удаления приложения. Перед ручным обновлением можно сохранить JSON-копию в «Настройки → Сохранение и перенос». Контрольная сумма — `SHA256SUMS.txt` в релизе.
 
 ## Ограничения и проверка
 
 Веб-панель предназначена для доверенной локальной сети, использует HTTP и выключена по умолчанию. Веб-пульт управляет лаунчером; управление другими приложениями через ADB остаётся в плане. Нативный интерфейс 0.6.6 на физической приставке при публикации не проверялся.
 
-Проверки этой публикации, подписи и совпадение APK с исходными сборками — [PUBLICATION-VALIDATION.md](PUBLICATION-VALIDATION.md). Подробности поведения и исторические проверки разработки — [docs/TECHNICAL.md](docs/TECHNICAL.md).
+Проверки и ограничения сборки 1.1.9 — [qa/VERIFICATION-1.1.9.md](qa/VERIFICATION-1.1.9.md). Подробности и предыдущие проверки — [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
 ## Сборка
 
 JDK 17 и Android SDK 35. Настройте `ANDROID_HOME` или локальный `sdk.dir`.
 
 ```powershell
-.\gradlew.bat :app:exportDebugApk :app:testDebugUnitTest :app:lintDebug
+.\gradlew.bat :app:assembleRelease :app:testReleaseUnitTest
 ```
 
 ## Лицензии

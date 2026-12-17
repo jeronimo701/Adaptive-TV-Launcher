@@ -7,12 +7,23 @@ android {
         applicationId 'app.adaptivetv.launcher'
         minSdk 26
         targetSdk 35
-        versionCode 28
-        versionName '0.6.19'
+        versionCode 29
+        versionName '1.1.9'
         testInstrumentationRunner 'app.adaptivetv.launcher.LauncherTestRunner'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    buildTypes { release { minifyEnabled false } }
+    buildTypes {
+        release {
+            debuggable false
+            jniDebuggable false
+            minifyEnabled false
+            // Explicit opt-in preserves updates from the existing installation lineage.
+            // No key file or password is stored in the project.
+            if (providers.gradleProperty('useExistingLocalCertificate').orNull == 'true') {
+                signingConfig signingConfigs.debug
+            }
+        }
+    }
 }
 
 dependencies {
@@ -39,5 +50,22 @@ tasks.register('exportDebugApk') {
         java.nio.file.Files.copy(layout.buildDirectory.file('outputs/apk/debug/app-debug.apk').get().asFile.toPath(), apk.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         def hash = java.security.MessageDigest.getInstance('SHA-256').digest(apk.bytes).encodeHex().toString()
         new File(destination, 'SHA256.txt').text = "${hash}  ${apk.name}\n"
+    }
+}
+
+
+tasks.register('exportReleaseApk') {
+    if (providers.gradleProperty('useExistingLocalCertificate').orNull != 'true') {
+        doFirst { throw new GradleException('Release export requires explicit opt-in to the existing local signing certificate.') }
+    } else {
+        dependsOn 'assembleRelease'
+    }
+    doLast {
+        def destination = rootProject.file('dist')
+        destination.mkdirs()
+        def apk = new File(destination, "Adaptive-TV-Launcher-${android.defaultConfig.versionName}.apk")
+        java.nio.file.Files.copy(layout.buildDirectory.file('outputs/apk/release/app-release.apk').get().asFile.toPath(), apk.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        def hash = java.security.MessageDigest.getInstance('SHA-256').digest(apk.bytes).encodeHex().toString()
+        new File(destination, 'SHA256SUMS.txt').text = "${hash}  ${apk.name}\n"
     }
 }
