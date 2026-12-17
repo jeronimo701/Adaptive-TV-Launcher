@@ -37,4 +37,23 @@ public class VisualStyleTest {
         assertEquals(0,VisualStyle.duration("off",true));
         assertTrue(VisualStyle.duration("short",true)<VisualStyle.duration("smooth",true));
     }
+
+    @Test public void cardRoundingKeepsTwentyDpByDefaultAndRoundTripsExplicitChoice() throws Exception {
+        assertEquals(20,VisualStyle.cardRadius(null));
+        assertEquals(20,VisualStyle.cardRadius(VisualStyle.CARD_RADIUS_DEFAULT));
+        assertEquals(10,VisualStyle.cardRadius("less"));
+        assertEquals(40,VisualStyle.cardRadius("more"));
+        assertEquals(20,VisualStyle.cardRadius("unknown"));
+        String key=VisualStyle.CARD_RADIUS_KEY;
+        ThemeDraft draft=new ThemeDraft(java.util.Map.of(key,"more"));
+        draft.preset("forest");assertEquals("more",draft.values.get(key));
+        String json=SettingsBackup.create(draft.values,Category.defaults(),java.util.Map.of());
+        org.json.JSONObject data=SettingsBackup.validate(json);
+        assertEquals("more",data.getJSONObject("launcher").getString(key));
+        MemoryPreferences prefs=new MemoryPreferences();
+        SettingsBackup.restore(data,prefs,new MemoryPreferences());
+        assertEquals(40,VisualStyle.cardRadius(prefs.getString(key,null)));
+        data.getJSONObject("launcher").put(key,"unknown");
+        try{SettingsBackup.validate(data.toString());fail();}catch(org.json.JSONException expected){}
+    }
 }

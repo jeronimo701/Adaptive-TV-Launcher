@@ -8,6 +8,14 @@ import java.util.Set;
 import static org.junit.Assert.*;
 
 public class RuntimeOptionsTest {
+    @Test public void homeFocusUsesSavedIdAfterReorderAndFallsBackWhenMissing(){
+        MemoryPreferences prefs=new MemoryPreferences();
+        java.util.List<Category> moved=java.util.List.of(Category.PLAYERS,Category.CINEMA,Category.TV);
+        assertEquals(0,RuntimeOptions.homeRow(prefs,moved));
+        prefs.edit().putString("startCategory","tv").apply();
+        assertEquals(2,RuntimeOptions.homeRow(prefs,moved));
+        assertEquals(0,RuntimeOptions.homeRow(prefs,java.util.List.of(Category.CINEMA,Category.PLAYERS)));
+    }
     @Test public void forcedInputModesIgnoreLastInputAndAutoFollowsIt(){assertTrue(RuntimeOptions.touch("touch",false));assertTrue(RuntimeOptions.touch("touch",true));assertFalse(RuntimeOptions.touch("tv",false));assertFalse(RuntimeOptions.touch("tv",true));assertTrue(RuntimeOptions.touch("auto",true));assertFalse(RuntimeOptions.touch("auto",false));}
     @Test public void inputModeSurvivesBackupAndRejectsUnknownValues()throws Exception{for(String mode:RuntimeOptions.INPUT_MODES){JSONObject doc=AdminConfig.edit(sample(),new JSONObject().put("action","options").put("inputMode",mode),Set.of());MemoryPreferences prefs=new MemoryPreferences();SettingsBackup.restore(doc,prefs,new MemoryPreferences());assertEquals(mode,prefs.getString("inputMode",""));}JSONObject doc=sample();doc.getJSONObject("launcher").put("inputMode","keyboard");try{SettingsBackup.validate(doc.toString());fail();}catch(JSONException expected){}}
     private JSONObject sample()throws Exception{return new JSONObject(SettingsBackup.create(Map.of(),Category.defaults(),Map.of()));}

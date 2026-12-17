@@ -43,7 +43,7 @@ public final class HomeSetupActivity extends Activity {
         GradientDrawable background = new GradientDrawable(); background.setColor(PANEL); background.setCornerRadius(dp(10)); button.setBackground(background);
         StateListDrawable focus = new StateListDrawable();
         GradientDrawable stroke = new GradientDrawable(); stroke.setColor(Color.TRANSPARENT); stroke.setCornerRadius(dp(10)); stroke.setStroke(dp(2), ACCENT);
-        focus.addState(new int[]{android.R.attr.state_focused}, stroke); focus.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)); button.setForeground(focus);
+        focus.addState(new int[]{android.R.attr.state_focused}, stroke); focus.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)); button.setDefaultFocusHighlightEnabled(false);button.setForeground(focus);
         button.setOnClickListener(view -> action.run()); return button;
     }
     private void addAction(LinearLayout parent, Button button) {

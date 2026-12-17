@@ -22,7 +22,7 @@ final class SettingsBackup {
     static boolean managed(String key) {
         if(RuntimeOptions.managed(key))return true;
         for(String name:ThemePalette.KEYS) if(key.equals(name)) return true;
-        if (key.equals("categories") || key.equals("layout") || key.equals("searchVisible") || key.equals("scenarios") || key.equals("background") || key.equals("backgroundDim") || key.equals("motion")) return true;
+        if (key.equals("categories") || key.equals("layout") || key.equals("searchVisible") || key.equals("scenarios") || key.equals("background") || key.equals("backgroundDim") || key.equals("motion") || key.equals(VisualStyle.CARD_RADIUS_KEY)) return true;
         if (key.startsWith("categoryIcon:") || key.startsWith("category:") || key.startsWith("pin:") || key.startsWith("priority:") || key.startsWith("scenario:")) return true;
         for (String name : UiTuning.KEYS) if (key.equals("ui:" + name)) return true;
         return false;
@@ -33,7 +33,7 @@ final class SettingsBackup {
     static String create(Map<String, ?> launcher, java.util.List<Category> categoryList, Map<String, ?> source) throws JSONException {
         JSONObject values = new JSONObject();
         for (Map.Entry<String, ?> entry : launcher.entrySet()) if (managed(entry.getKey())) values.put(entry.getKey(), entry.getValue());
-        if (!values.has("layout")) values.put("layout", "quiet");
+        if (!values.has("layout")) values.put("layout", LauncherStore.DEFAULT_LAYOUT);
         if (!values.has("searchVisible")) values.put("searchVisible", true);
         if (!values.has("scenarios")) values.put("scenarios", "[]");
         if (!values.has("background")) values.put("background", "charcoal");
@@ -120,6 +120,9 @@ final class SettingsBackup {
                 if (!(value instanceof String) || !VisualStyle.validBackground((String)value)) throw new JSONException("Неизвестный фон");
             } else if (key.equals("motion")) {
                 if (!(value instanceof String) || !VisualStyle.validMotion((String)value)) throw new JSONException("Неизвестный режим анимаций");
+            } else if (key.equals(VisualStyle.CARD_RADIUS_KEY)) {
+                if (!(value instanceof String) || VisualStyle.index(VisualStyle.CARD_RADIUS_PRESETS,(String)value)<0)
+                    throw new JSONException("Неизвестное скругление карточек");
             } else if (key.equals("backgroundDim")) {
                 if (!(value instanceof Integer) || (int)value < 0 || (int)value > 60) throw new JSONException("Затемнение: от 0 до 60%");
             } else if (key.equals("searchVisible")) {

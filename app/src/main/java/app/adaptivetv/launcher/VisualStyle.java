@@ -8,6 +8,11 @@ final class VisualStyle {
     static final String[] LABELS = {"Угольный", "Полночь", "Графит", "Северное сияние", "Океан", "Сумерки"};
     static final String[] MOTIONS = {"off", "short", "smooth"};
     static final String[] MOTION_LABELS = {"Без анимаций", "Короткие", "Плавные"};
+    static final String CARD_RADIUS_KEY="cardRadius";
+    static final String CARD_RADIUS_DEFAULT="standard";
+    static final String[] CARD_RADIUS_PRESETS={"less",CARD_RADIUS_DEFAULT,"more"};
+    static final String[] CARD_RADIUS_LABELS={"Меньше","Как сейчас","Больше"};
+    static int cardRadius(String id){return "less".equals(id)?10:"more".equals(id)?40:20;}
     private static final int[][] COLORS = {
             {0xff101416}, {0xff101726}, {0xff1b1b1e},
             {0xff102820, 0xff101416, 0xff152236},

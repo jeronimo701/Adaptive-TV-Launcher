@@ -112,7 +112,7 @@ final class WebRuntime implements AdminApi.Backend {
         JSONObject root=new JSONObject(snapshot()), prefs=root.getJSONObject("launcher");
         JSONArray categories=new JSONArray(prefs.getString("categories")), rows=new JSONArray();
         store.statistics(apps,System.currentTimeMillis());
-        for(AppEntry app:apps) rows.put(new JSONObject().put("id",app.id).put("label",app.label).put("category",store.category(app)).put("score",app.score).put("week",app.week).put("month",app.month).put("priority",store.priority(app.id)));
+        for(AppEntry app:apps) if(!store.isHidden(app)) rows.put(new JSONObject().put("id",app.id).put("label",app.label).put("category",store.category(app)).put("score",app.score).put("week",app.week).put("month",app.month).put("priority",store.priority(app.id)));
         for(int i=0;i<categories.length();i++) { JSONObject category=categories.getJSONObject(i); String id=category.getString("id"); category.put("icon",CategoryIcons.resolve(id,prefs.optString("categoryIcon:"+id))).put("pin",prefs.optString("pin:"+id)).put("scenario",prefs.optString("scenario:"+id)); }
         JSONObject ui=new JSONObject(); for(int i=0;i<UiTuning.KEYS.length;i++) ui.put(UiTuning.KEYS[i],prefs.optInt("ui:"+UiTuning.KEYS[i],UiTuning.DEFAULT[i]));
         RemoteTarget view=target.get(); android.app.Activity activity=ownScreen.get();
@@ -123,12 +123,12 @@ final class WebRuntime implements AdminApi.Backend {
         JSONObject options=new JSONObject();for(String key:RuntimeOptions.KEYS)options.put(key,prefs.get(key));
         JSONObject wallpaper=new JSONObject().put("status",DayWallpaper.get(context).status()).put("hasToken",!context.getSharedPreferences("wallpaper-auth",Context.MODE_PRIVATE).getString("token","").isEmpty()).put("user",context.getSharedPreferences("wallpaper-auth",Context.MODE_PRIVATE).getString("user",""));
         return new JSONObject().put("revision",revision()).put("gradientPresets",GradientPresets.json()).put("categoryIcons",CategoryIcons.json()).put("categories",categories).put("apps",rows).put("ui",ui).put("theme",theme).put("options",options).put("wallpaper",wallpaper)
-                .put("layout",prefs.optString("layout","quiet")).put("searchVisible",prefs.optBoolean("searchVisible",true)).put("source",source)
+                .put("layout",prefs.optString("layout",LauncherStore.DEFAULT_LAYOUT)).put("searchVisible",prefs.optBoolean("searchVisible",true)).put("source",source)
                 .put("background",prefs.optString("background","charcoal")).put("backgroundDim",prefs.optInt("backgroundDim",0)).put("motion",prefs.optString("motion","short"))
                 .put("scenarios",new JSONArray(prefs.optString("scenarios","[]"))).put("remote",remote);
     }
     @Override public JSONObject configure(JSONObject command) throws Exception {
-        List<AppEntry> apps=apps(); Set<String> installed=new HashSet<>(); for(AppEntry app:apps) installed.add(app.id);
+        List<AppEntry> apps=apps(); Set<String> installed=new HashSet<>(); for(AppEntry app:apps) if(!store.isHidden(app)) installed.add(app.id);
         return ui(() -> {
             checkRevision(command.optString("revision"));
             if(command.optString("action").equals("wallpaperRefresh")){DayWallpaper.get(context).refresh(true,null);return state(apps);}

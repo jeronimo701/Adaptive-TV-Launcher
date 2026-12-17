@@ -38,17 +38,54 @@ public final class TorrentSearchActivity extends Activity {
     private int generation;
     private ScreenStyle style;
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
-    private Button button(String name, Runnable action) { Button button = new Button(this); button.setText(name); button.setTextSize(14); button.setOnClickListener(v -> action.run()); return button; }
+    private static final int GAP=10;
+    private Button button(String name,Runnable action){
+        Button button=new Button(this);button.setText(name);button.setTextSize(14);
+        button.setIncludeFontPadding(false);
+        button.setMaxLines(2);
+        button.setOnClickListener(v->action.run());style.centerAction(button);return button;
+    }
+    private LinearLayout row(){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setBaselineAligned(false);return row;}
+    private void addRow(LinearLayout root,LinearLayout row,boolean gap){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        if(gap)p.topMargin=dp(GAP);root.addView(row,p);
+    }
+    private void addAction(LinearLayout row,Button action,boolean gap,boolean equal){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(equal?0:-2,-2,equal?1:0);
+        if(gap)p.setMarginStart(dp(GAP));
+        if(equal){action.setMinWidth(0);action.setMinimumWidth(0);}
+        row.addView(action,p);
+    }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);style=new ScreenStyle(this); prefs = getSharedPreferences("torrent-search", MODE_PRIVATE);
-        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(32), dp(18), dp(32), dp(18)); root.setBackgroundColor(0xff101416);
-        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = new TextView(this); title.setText("Поиск торрентов"); title.setTextSize(24); title.setTextColor(0xffedf2f3); top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        sortButton=button("Сортировка",this::chooseSort);top.addView(sortButton);top.addView(button("Источник", this::sourceSettings)); top.addView(button("Закрыть", this::finish)); root.addView(top);
-        LinearLayout input = new LinearLayout(this); input.setGravity(Gravity.CENTER_VERTICAL);
-        query = new EditText(this); query.setSingleLine(); query.setTextColor(0xffedf2f3); query.setHintTextColor(0xff97a4ac); query.setTextSize(18); query.setHint("Название, kp123456, tt1234567 или ссылка");
-        query.setText(state == null ? prefs.getString("query", "") : state.getString("query", ""));
-        input.addView(query, new LinearLayout.LayoutParams(0, -2, 1)); input.addView(button("Найти", this::search)); input.addView(button("Отмена", this::cancelSearch)); root.addView(input);
+        android.content.res.Configuration config=getResources().getConfiguration();
+        float textScale=config.fontScale*new UiTuning(getSharedPreferences("launcher",MODE_PRIVATE)).textScale();
+        boolean narrow=config.screenWidthDp<Math.max(500,600*textScale);
+        boolean separateInput=config.screenWidthDp<Math.max(365,405*textScale);
+        int sides=dp(narrow?16:32);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(sides,dp(18),sides,dp(18));root.setBackgroundColor(0xff101416);
+
+        LinearLayout top=row();
+        TextView title=new TextView(this);title.setText("Поиск торрентов");title.setTextSize(24);title.setTextColor(0xffedf2f3);
+        if(narrow)root.addView(title,new LinearLayout.LayoutParams(-1,-2));else top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        sortButton=button("Сортировка",this::chooseSort);
+        addAction(top,sortButton,!narrow,narrow);
+        addAction(top,button("Источник",this::sourceSettings),true,narrow);
+        addAction(top,button("Закрыть",this::finish),true,narrow);
+        addRow(root,top,narrow);
+
+        LinearLayout input=row();
+        query=new EditText(this);query.setSingleLine();query.setTextColor(0xffedf2f3);
+        query.setHintTextColor(0xff97a4ac);query.setTextSize(18);query.setHint("Например, kp123456, tt1234567 или ссылка");
+        query.setText(state==null?prefs.getString("query",""):state.getString("query",""));
+        if(separateInput){
+            LinearLayout.LayoutParams queryParams=new LinearLayout.LayoutParams(-1,-2);queryParams.topMargin=dp(GAP);
+            root.addView(query,queryParams);
+        }else input.addView(query,new LinearLayout.LayoutParams(0,-2,1));
+        addAction(input,button("Найти",this::search),!separateInput,separateInput);
+        addAction(input,button("Отмена",this::cancelSearch),true,separateInput);
+        addRow(root,input,true);
         status = new TextView(this); status.setTextColor(0xff97a4ac); status.setTextSize(13); status.setPadding(0, dp(8), 0, dp(8)); status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE); root.addView(status);
         results = new ListView(this); root.addView(results, new LinearLayout.LayoutParams(-1, 0, 1));
         results.setOnItemLongClickListener((parent,view,position,id)->{if(position<hits.size())showInfo(hits.get(position));return true;});
@@ -75,13 +112,22 @@ public final class TorrentSearchActivity extends Activity {
         hits.clear(); results.setAdapter(null);
         job = worker.submit(() -> {
             try {
-                List<TorrentClient.Hit> found = requestClient.search(base, key, normalized, jackett);
-                handler.post(() -> { if (isDestroyed() || request != generation) return; hits = found;
+                java.util.function.BooleanSupplier current = () -> base.equals(prefs.getString("base", "https://jac.red"))
+                        && key.equals(prefs.getString("key", ""))
+                        && jackett == prefs.getBoolean("jackett", false);
+                TorrentClient.SearchResult found = requestClient.searchWithFallback(base, key, normalized, jackett, current);
+                handler.post(() -> { if (isDestroyed() || request != generation || !current.getAsBoolean()) return;
+                    if (found.switchedToJackett) prefs.edit().putBoolean("jackett", true).apply();
+                    hits = found.hits;
                     renderResults("");
+                    if (found.switchedToJackett) status.append(" · Jackett API");
                     if (!hits.isEmpty()) results.requestFocus();
                 });
             } catch (Exception error) {
-                handler.post(() -> { if (!isDestroyed() && request == generation) status.setText("Поиск не выполнен: " + (error.getMessage() == null ? "проверьте подключение и источник" : error.getMessage())); });
+                handler.post(() -> { if (!isDestroyed() && request == generation
+                        && base.equals(prefs.getString("base", "https://jac.red"))
+                        && key.equals(prefs.getString("key", ""))
+                        && jackett == prefs.getBoolean("jackett", false)) status.setText("Поиск не выполнен: " + (error.getMessage() == null ? "проверьте подключение и источник" : error.getMessage())); });
             }
         });
     }
@@ -91,9 +137,9 @@ public final class TorrentSearchActivity extends Activity {
     private void showInfo(TorrentClient.Hit hit){TorrentInfo info=hit.info;String message=detail(hit)+"\n\nБитрейт видео: "+info.bitrate()+"\n\nРазмер относится ко всей раздаче: это может быть несколько серий или сезонов. Качество и кодек с пометкой «название» определены по названию, остальные поля получены от источника.";style.show(style.dialog(hit.title).setMessage(message).setPositiveButton("Открыть",(d,w)->showActions(hit)).setNeutralButton("Выбрать приложение",(d,w)->TorrentOpener.choose(this,style,hit.link,null)).setNegativeButton("Закрыть",null).create());}
     private void showActions(TorrentClient.Hit hit){TorrentOpener.open(this,style,hit.link);}
     private void sourceSettings() {
-        LinearLayout form = new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL); form.setPadding(dp(20), 0, dp(20), 0);
-        EditText base = new EditText(this); base.setSingleLine(); base.setHint("Адрес JacRed / Jackett"); base.setText(prefs.getString("base", "https://jac.red")); form.addView(base);
-        EditText key = new EditText(this); key.setSingleLine(); key.setHint("API-ключ, если нужен"); key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD); key.setText(prefs.getString("key", "")); form.addView(key);
+        EditText base = new EditText(this); base.setSingleLine(); base.setHint("Адрес JacRed / Jackett"); base.setText(prefs.getString("base", "https://jac.red"));
+        EditText key = new EditText(this); key.setSingleLine(); key.setHint("API-ключ, если нужен"); key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD); key.setText(prefs.getString("key", ""));
+        LinearLayout form = style.fields(base,key);
         CheckBox jackett = new CheckBox(this); jackett.setText("Jackett API (иначе JacRed Native)"); jackett.setChecked(prefs.getBoolean("jackett", false)); form.addView(jackett);
         AlertDialog dialog = style.dialog("Источник поиска").setView(form).setPositiveButton("Сохранить", null).setNegativeButton("Отмена", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {

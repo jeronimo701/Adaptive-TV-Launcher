@@ -1,5 +1,42 @@
 package app.adaptivetv.launcher;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.os.Build;
+import android.widget.TextView;
+import java.io.File;
+
+/** Keep the chosen family and the originating platform weight/style independent. */
 final class FontChoice {
- static String cachedKey="";static android.graphics.Typeface cached;
- static void apply(android.widget.TextView view){String family=view.getContext().getSharedPreferences("launcher",0).getString("fontFamily","sans-serif");try{String key=family+new java.io.File(view.getContext().getFilesDir(),"custom-font.ttf").lastModified();android.graphics.Typeface face=key.equals(cachedKey)?cached:family.equals("marck")?android.graphics.Typeface.createFromAsset(view.getContext().getAssets(),"fonts/MarckScript-Regular.ttf"):family.equals("custom")?android.graphics.Typeface.createFromFile(new java.io.File(view.getContext().getFilesDir(),"custom-font.ttf")):android.graphics.Typeface.create(family,android.graphics.Typeface.NORMAL);cachedKey=key;cached=face;view.setTypeface(face,view.getTypeface()==null?android.graphics.Typeface.NORMAL:view.getTypeface().getStyle());}catch(Exception ignored){view.setTypeface(android.graphics.Typeface.DEFAULT);}}
+    static final String DEFAULT = "ubuntu";
+    private static String cachedKey="";
+    private static Typeface cachedFile;
+    private FontChoice() {}
+
+    static String selected(SharedPreferences prefs){return prefs.getString("fontFamily",DEFAULT);}
+    static Typeface face(Context context){
+        String family=selected(context.getSharedPreferences("launcher",0));
+        if(DEFAULT.equals(family))return context.getResources().getFont(R.font.ubuntu_family);
+        if(!family.equals("custom")&&!family.equals("marck"))return Typeface.create(family,Typeface.NORMAL);
+        File custom=new File(context.getFilesDir(),"custom-font.ttf");
+        String key=family.equals("custom")?custom.getAbsolutePath()+":"+custom.lastModified()+":"+custom.length():family;
+        if(cachedFile!=null&&key.equals(cachedKey))return cachedFile;
+        try{
+            cachedFile=family.equals("marck")?Typeface.createFromAsset(context.getAssets(),"fonts/MarckScript-Regular.ttf")
+                    :Typeface.createFromFile(custom);
+            cachedKey=key;
+            return cachedFile;
+        }catch(RuntimeException unavailable){
+            // An imported preference may outlive the separately stored custom font.
+            return context.getResources().getFont(R.font.ubuntu_family);
+        }
+    }
+    static void apply(TextView view){
+        Typeface original=view.getTypeface();
+        Typeface family=face(view.getContext());
+        if(original==null)view.setTypeface(family);
+        else if(Build.VERSION.SDK_INT>=28)view.setTypeface(Typeface.create(family,original.getWeight(),original.isItalic()));
+        else view.setTypeface(family,original.getStyle());
+    }
 }

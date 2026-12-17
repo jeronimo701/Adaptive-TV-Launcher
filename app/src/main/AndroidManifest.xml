@@ -7,6 +7,8 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <queries>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="content" android:host="android.media.tv" android:mimeType="vnd.android.cursor.dir/channel" /></intent>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="content" android:host="android.media.tv" android:mimeType="vnd.android.cursor.item/channel" /></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="magnet"/></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="http"/></intent>
@@ -19,6 +21,7 @@
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
     </queries>
     <application android:name=".LauncherApplication" android:label="Adaptive TV" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:banner="@drawable/tv_banner" android:theme="@style/AppTheme" android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="true">
+        <activity android:name=".TvSourceActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".PreferencesActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".ThemeEditorActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".OnboardingActivity" android:exported="false" android:screenOrientation="landscape" android:launchMode="singleTask" />

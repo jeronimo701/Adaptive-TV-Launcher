@@ -69,4 +69,59 @@ public class StoreDeviceTest {
             assertEquals(180, new UiTuning(store.settings()).tileWidth());
         } finally { context.deleteSharedPreferences("qa-source"); }
     }
+
+    @Test public void clearingNewDoesNotAssignAppsAndSurvivesAReopen() {
+        AppEntry seen = new AppEntry("qa.seen", "Seen", null);
+        AppEntry other = new AppEntry("qa.following", "Following", null);
+        store.reconcileInventory(Arrays.asList(seen, other));
+        assertEquals(Arrays.asList(seen, other), store.newApps(Arrays.asList(seen, other)));
+
+        store.markNewSeen(Arrays.asList(seen));
+        store.close();
+        store = new LauncherStore(context, name);
+        store.reconcileInventory(Arrays.asList(seen, other));
+        assertEquals(Arrays.asList(other), store.newApps(Arrays.asList(seen, other)));
+        assertEquals(Category.INBOX.id, store.category(seen));
+
+        store.markNewSeen(Arrays.asList(other));
+        assertTrue(store.newApps(Arrays.asList(seen, other)).isEmpty());
+        AppEntry installed = new AppEntry("qa.installed", "Installed", null);
+        store.reconcileInventory(Arrays.asList(seen, other, installed));
+        assertEquals(Arrays.asList(installed), store.newApps(Arrays.asList(seen, other, installed)));
+        store.reconcileInventory(Arrays.asList(other, installed));
+        store.reconcileInventory(Arrays.asList(seen, other, installed));
+        assertEquals(Arrays.asList(seen, installed), store.newApps(Arrays.asList(seen, other, installed)));
+    }    @Test public void freshInstallDefaultsToSpotlightButPreservesExistingLayout() {
+        assertEquals("spotlight",store.layout());
+        store.reconcileInventory(java.util.Collections.emptyList());
+        store.close();store=new LauncherStore(context,name);
+        assertEquals("spotlight",store.layout());
+        store.layout("ribbons");
+        store.close();store=new LauncherStore(context,name);
+        assertEquals("ribbons",store.layout());
+        store.settings().edit().remove("layout").putBoolean("inventoryReady",true).commit();
+        store.close();store=new LauncherStore(context,name);
+        assertEquals("quiet",store.layout());
+    }
+
+    @Test public void presetRestoresCanonicalIdWithoutInventingDeletedAssignments() {
+        AppEntry cleared=new AppEntry("qa.cleared","Cleared",null);
+        AppEntry retained=new AppEntry("qa.retained","Retained",null);
+        store.assign(cleared,Category.TV);store.assign(retained,Category.TV);
+        assertFalse(store.addCategoryPreset(Category.TV.id));
+        store.removeCategory(Category.TV,Arrays.asList(cleared));
+        assertEquals(Category.INBOX.id,store.category(cleared));
+        assertEquals(Category.TV.id,store.category(retained));
+        assertTrue(store.addCategoryPreset(Category.TV.id));
+        assertFalse(store.addCategoryPreset(Category.TV.id));
+        assertEquals(Category.INBOX.id,store.category(cleared));
+        assertEquals(Category.TV.id,store.category(retained));
+        assertEquals("Телевидение",store.categories().get(store.categories().size()-1).title);
+        assertTrue(store.addCategory("Каналы для кухни"));
+        assertFalse(store.addCategory(" КАНАЛЫ ДЛЯ КУХНИ "));
+        assertTrue(store.addCategoryPreset("preset_apps"));
+        store.close();store=new LauncherStore(context,name);
+        assertTrue(store.categories().stream().anyMatch(c->c.id.equals("preset_apps")));
+        assertTrue(store.categories().stream().anyMatch(c->c.title.equals("Каналы для кухни")&&c.id.matches("[a-f0-9-]{36}")));
+    }
 }

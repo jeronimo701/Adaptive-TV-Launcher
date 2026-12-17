@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.UUID;
 
 public final class LauncherStore extends SQLiteOpenHelper {
+    static final String DEFAULT_LAYOUT = "spotlight";
     private final SharedPreferences prefs;
 
     public LauncherStore(Context context) {
@@ -24,6 +25,10 @@ public final class LauncherStore extends SQLiteOpenHelper {
     LauncherStore(Context context, String name) {
         super(context, name + ".db", null, 1);
         prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE);
+        if (!prefs.contains("layout")) {
+            // An older installation with an inventory kept the former implicit Quiet list.
+            prefs.edit().putString("layout",prefs.getBoolean("inventoryReady",false)?"quiet":DEFAULT_LAYOUT).apply();
+        }
         if(!prefs.getBoolean("menuDefaultsV2",false))try{String saved=prefs.getString("categories",null);{JSONObject values=new JSONObject(prefs.getAll());if(saved==null){JSONArray defaults=new JSONArray();for(Category category:Category.defaults())defaults.put(new JSONObject().put("id",category.id).put("title",category.title));values.put("categories",defaults.toString());}CategoryMigration.normalize(values);SharedPreferences.Editor edit=prefs.edit().putString("categories",values.getString("categories"));for(java.util.Map.Entry<String,?> entry:prefs.getAll().entrySet()){String key=entry.getKey();if(key.startsWith("category:")||key.startsWith("pin:")||key.startsWith("scenario:")||key.startsWith("categoryIcon:")||key.equals("startCategory")){if(!values.has(key))edit.remove(key);else if(values.get(key) instanceof String)edit.putString(key,values.getString(key));}}edit.apply();}prefs.edit().putBoolean("menuDefaultsV2",true).apply();}catch(JSONException error){throw new IllegalStateException("Cannot migrate categories",error);}
     }
 
@@ -64,8 +69,31 @@ public final class LauncherStore extends SQLiteOpenHelper {
         saveCategories(list);
     }
 
-    public void addCategory(String title) {
-        List<Category> list = categories(); list.add(new Category(UUID.randomUUID().toString(), title)); saveCategories(list);
+    public boolean addCategory(String title) {
+        String name=title.trim();
+        List<Category> list=categories();
+        if(name.isEmpty()||name.length()>40||Category.nameExists(list,name))return false;
+        list.add(new Category(UUID.randomUUID().toString(),name));
+        saveCategories(list);
+        return true;
+    }
+
+    boolean addCategoryPreset(String id) {
+        List<Category> list=categories();
+        for(Category preset:Category.availablePresets(list)){
+            if(!preset.id.equals(id))continue;
+            list.add(preset);
+            saveCategories(list);
+            return true;
+        }
+        return false;
+    }
+
+    boolean moveCategory(String id,int step) {
+        List<Category> list=categories();
+        if(!Category.moveAdjacent(list,id,step))return false;
+        saveCategories(list);
+        return true;
     }
 
     public void removeCategory(Category category, List<AppEntry> apps) {
@@ -77,6 +105,47 @@ public final class LauncherStore extends SQLiteOpenHelper {
 
     public String category(AppEntry app) {
         return prefs.getString("category:" + app.id, app.id.equals("@settings") ? Category.SYSTEM.id : Category.INBOX.id);
+    }
+
+    private static final String HIDDEN_APP = "hiddenApp:";
+
+    private static String hiddenKey(AppEntry app) {
+        return app == null || app.component == null || app.id.startsWith("@")
+                ? null : HIDDEN_APP + app.component.flattenToString();
+    }
+
+    public boolean isHidden(AppEntry app) {
+        String key = hiddenKey(app);
+        return key != null && prefs.getBoolean(key, false);
+    }
+
+    public void setHidden(AppEntry app, boolean hidden) {
+        String key = hiddenKey(app);
+        if (key == null) return;
+        SharedPreferences.Editor edit = prefs.edit();
+        if (hidden) edit.putBoolean(key, true);
+        else edit.remove(key);
+        edit.apply();
+    }
+
+    private static final String SEEN_NEW = "seenNewApps";
+
+    List<AppEntry> newApps(List<AppEntry> apps) {
+        Set<String> seen = prefs.getStringSet(SEEN_NEW, java.util.Collections.emptySet());
+        List<AppEntry> result = new ArrayList<>();
+        for (AppEntry app : apps) {
+            if (!isHidden(app) && Category.INBOX.id.equals(category(app)) && !seen.contains(app.id)) result.add(app);
+        }
+        return result;
+    }
+
+    void markNewSeen(List<AppEntry> displayed) {
+        Set<String> seen = new HashSet<>(prefs.getStringSet(SEEN_NEW, java.util.Collections.emptySet()));
+        boolean changed = false;
+        for (AppEntry app : displayed) {
+            if (Category.INBOX.id.equals(category(app))) changed |= seen.add(app.id);
+        }
+        if (changed) prefs.edit().putStringSet(SEEN_NEW, seen).apply();
     }
 
     public void reconcileInventory(List<AppEntry> apps) {
@@ -96,11 +165,16 @@ public final class LauncherStore extends SQLiteOpenHelper {
                 edit.putString("category:" + app.id, valid.contains(suggested) ? suggested : Category.INBOX.id);
             }
         }
+        // Forget markers for absent apps so an uninstall/reinstall can appear in NEW again.
+        Set<String> seen = new HashSet<>(prefs.getStringSet(SEEN_NEW, java.util.Collections.emptySet()));
+        if (seen.retainAll(current)) edit.putStringSet(SEEN_NEW, seen);
         edit.putStringSet("inventory", current).putStringSet("restoredAssignments", restored).putBoolean("inventoryReady", true).apply();
     }
 
     public void assign(AppEntry app, Category category) {
         SharedPreferences.Editor edit = prefs.edit().putString("category:" + app.id, category.id);
+        Set<String> seen = new HashSet<>(prefs.getStringSet(SEEN_NEW, java.util.Collections.emptySet()));
+        if (seen.remove(app.id)) edit.putStringSet(SEEN_NEW, seen);
         for (Category old : categories()) {
             if (app.id.equals(pin(old)) && !old.equals(category)) edit.remove("pin:" + old.id);
         }
@@ -110,7 +184,7 @@ public final class LauncherStore extends SQLiteOpenHelper {
     public String pin(Category category) { return prefs.getString("pin:" + category.id, ""); }
     public void pin(Category category, String id) { prefs.edit().putString("pin:" + category.id, id).apply(); }
     public void unpin(Category category) { prefs.edit().remove("pin:" + category.id).apply(); }
-    public String layout() { return prefs.getString("layout", "quiet"); }
+    public String layout() { return prefs.getString("layout", DEFAULT_LAYOUT); }
     public void layout(String layout) { prefs.edit().putString("layout", layout).apply(); }
     public boolean searchVisible() { return prefs.getBoolean("searchVisible", true); }
     SharedPreferences settings() { return prefs; }

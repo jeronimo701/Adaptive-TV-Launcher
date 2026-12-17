@@ -83,13 +83,17 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private void trackDialog(AlertDialog window){
         View previousFocus=activeDialog==null?getCurrentFocus():activeDialog.getCurrentFocus();
         dialogs.add(window);activeDialog=window;if(ready)render();
-        if(window instanceof FloatingPanel)((FloatingPanel)window).input=this::updateInput;
-        window.setOnKeyListener((d,code,event)->{if(event.getAction()==KeyEvent.ACTION_DOWN&&WindowFocus.navigation(code)){updateInput(false);WindowFocus.restore(window.getWindow().getDecorView(),null);}return false;});
+        if(window instanceof FloatingPanel){
+            FloatingPanel panel=(FloatingPanel)window;
+            panel.input=this::updateInput;
+            panel.keyInput=this::noteRemoteHint;
+        }
+        window.setOnKeyListener((d,code,event)->{if(event.getAction()==KeyEvent.ACTION_DOWN){if(!(window instanceof FloatingPanel))noteRemoteHint(code);if(WindowFocus.navigation(code)){updateInput(false);WindowFocus.restore(window.getWindow().getDecorView(),null);}}return false;});
         window.setOnDismissListener(d->{if(!dialogs.remove(window))return;if(activeDialog==window)activeDialog=dialogs.isEmpty()?null:dialogs.get(dialogs.size()-1);
             if(appPanel==window){appPanel=null;appPanelList=null;appPanelRows.clear();if(!panelLaunching){alternativeMode=false;selectedApp=0;if(ready&&!isDestroyed())render();}}
             if(ready&&!isDestroyed())render();
-            AlertDialog expected=activeDialog;
-            handler.post(()->{if(!isDestroyed()&&resumed&&activeDialog==expected&&!touchInput())restoreFocus(previousFocus);});
+            AlertDialog expected=activeDialog;int generation=homeGeneration;
+            handler.post(()->{if(!isDestroyed()&&resumed&&generation==homeGeneration&&activeDialog==expected&&!touchInput())restoreFocus(previousFocus);});
             handler.post(()->{if(dialogs.isEmpty()&&resumed&&!isDestroyed()&&!uiSignature.equals(signature()))buildUi();else updateIconMotion();});
         });
     }
@@ -97,8 +101,8 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private LinearLayout panelRow(String title,String subtitle,String glyph){
         LinearLayout row=horizontal();row.setPadding(dp(10),dp(8),dp(10),dp(8));row.setMinimumHeight(dp(64));row.setBackground(surface(PANEL,0));
         row.addView(icon(glyph),new LinearLayout.LayoutParams(dp(40),dp(40)));LinearLayout labels=column();labels.setGravity(Gravity.CENTER_VERTICAL);labels.setPadding(dp(12),0,0,0);
-        TextView caption=text(title,17,INK);caption.setMaxLines(2);caption.setEllipsize(TextUtils.TruncateAt.END);labels.addView(caption);if(subtitle!=null){TextView sub=text(subtitle,12,MUTED);labels.addView(sub);}row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));actionable(row);focusOutline(row,ACCENT);
-        row.setOnFocusChangeListener((v,focused)->{v.setBackground(surface(focused?theme.selection:PANEL,focused?ACCENT:0));handler.post(this::updateIconMotion);});return row;
+        TextView caption=text(title,17,INK);caption.setMaxLines(2);caption.setEllipsize(TextUtils.TruncateAt.END);labels.addView(caption);if(subtitle!=null){TextView sub=text(subtitle,12,MUTED);labels.addView(sub);}row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));actionable(row); singleFocusOutline(row);
+        row.setOnFocusChangeListener((v,focused)->{v.setBackground(surface(focused?theme.selection:PANEL,0));handler.post(this::updateIconMotion);});return row;
     }
     private void showAppPanel(){
         if(appPanel!=null&&appPanel.isShowing()){focusAppPanel();return;}
@@ -106,8 +110,8 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         LinearLayout content=panelContent(currentCategory().title);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);appPanelList=column();scroll.addView(appPanelList);content.addView(scroll,new LinearLayout.LayoutParams(-1,-2));appPanelRows.clear();
         List<AppEntry> entries=currentApps();for(int i=0;i<entries.size();i++){final int index=i;AppEntry app=entries.get(i);
             LinearLayout row=panelRow(app.label,i==0?(store.pin(currentCategory()).equals(app.id)?"Основное · закреплено":"Основное · по релевантности"):"Приоритет "+(i+1),"tv");row.setAlpha(Math.max(.40f,1f-i*.16f));
-            row.setOnFocusChangeListener((v,focused)->{v.setAlpha(focused?1:Math.max(.40f,1f-index*.16f));v.setBackground(surface(focused?theme.selection:PANEL,focused?ACCENT:0));if(focused){selectedApp=index;alternativeMode=true;render();}handler.post(this::updateIconMotion);});
-            row.setOnClickListener(v->{selectedApp=index;panelLaunching=true;dismissDialogs();panelLaunching=false;launchSelected();});row.setOnLongClickListener(v->{selectedApp=index;showCategorySettings();return true;});appPanelList.addView(row,new LinearLayout.LayoutParams(-1,-2));appPanelRows.add(row);
+            row.setOnFocusChangeListener((v,focused)->{v.setAlpha(focused?1:Math.max(.40f,1f-index*.16f));v.setBackground(surface(focused?theme.selection:PANEL,0));if(focused){selectedApp=index;alternativeMode=true;render();}handler.post(this::updateIconMotion);});
+            row.setOnClickListener(v->{selectedApp=index;panelLaunching=true;dismissDialogs();panelLaunching=false;launchSelected();});row.setOnLongClickListener(v->{selectedApp=index;showQuickCategoryActions();return true;});appPanelList.addView(row,new LinearLayout.LayoutParams(-1,-2));appPanelRows.add(row);
         }
         TextView close=text("← / Назад — к категории",12,MUTED);close.setPadding(dp(4),dp(14),dp(4),0);content.addView(close);
         appPanel=new FloatingPanel(this,content,true,motionDuration());trackDialog(appPanel);appPanel.setOnKeyListener((d,code,event)->{
@@ -117,6 +121,10 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     }
     private void focusAppPanel(){if(selectedApp<appPanelRows.size()){View row=appPanelRows.get(selectedApp);WindowFocus.restore(appPanel.getWindow().getDecorView(),row);row.post(()->row.requestRectangleOnScreen(new Rect(0,0,row.getWidth(),row.getHeight()),!smoothScroll()));}}
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final RemoteHintTimer remoteHint = new RemoteHintTimer(new RemoteHintTimer.Queue(){
+        @Override public void after(Runnable task,long delay){handler.postDelayed(task,delay);}
+        @Override public void cancel(Runnable task){handler.removeCallbacks(task);}
+    },this::showRemoteHint);
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LauncherStore store;
     private List<Category> categories = new ArrayList<>();
@@ -143,10 +151,31 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private HorizontalScrollView alternativeScroll;
     private int selectedRow = 1, selectedApp = 0, loadGeneration = 0;
     private boolean alternativeMode, ready, holdTriggered, confirmDown, resumed;
+    private int homeGeneration;
     private boolean compact, touchMode, lastTouch, gestureCaptured, gestureRejected;
     private String inputMode(){return store.settings().getString("inputMode","auto");}
     private boolean touchInput(){return RuntimeOptions.touch(inputMode(),lastTouch);}
-    private void updateInput(boolean touch){wakeIdle();lastTouch=touch;touchMode=touchInput();updateHints();}
+    private void updateHomeFocusTargets(){
+        WindowFocus.tvTargets(root,inputMode().equals("tv"));
+        if(menuButton!=null) {
+            menuButton.setFocusableInTouchMode(false);
+            menuButton.setFocusable(false);
+        }
+    }
+    private void updateInput(boolean touch){wakeIdle();lastTouch=touch;touchMode=touchInput();updateHints();if(touch)remoteHint.touch();}
+    private void noteRemoteHint(int code){
+        if(WindowFocus.navigation(code)||isConfirm(code)||code==KeyEvent.KEYCODE_MENU
+                ||code==KeyEvent.KEYCODE_BACK||code==KeyEvent.KEYCODE_HOME||code==KeyEvent.KEYCODE_SEARCH)remoteHint.input();
+    }
+    private void showRemoteHint(boolean visible,boolean animated){
+        if(hints==null)return;
+        hints.animate().cancel();
+        float target=visible?RemoteHintTimer.SHOWN_ALPHA:0f;
+        hints.setImportantForAccessibility(visible?View.IMPORTANT_FOR_ACCESSIBILITY_YES:View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if(animated&&android.animation.ValueAnimator.areAnimatorsEnabled()&&motionDuration()>0)
+            hints.animate().alpha(target).setDuration(RemoteHintTimer.FADE_MS).start();
+        else hints.setAlpha(target);
+    }
     private void restoreFocus(View preferred){if(activeDialog!=null){if(activeDialog.isShowing()&&!(activeDialog instanceof FloatingPanel&&((FloatingPanel)activeDialog).closing()))WindowFocus.restore(activeDialog.getWindow().getDecorView(),preferred!=null?preferred:activeDialog.getListView());}else if(root!=null)WindowFocus.restore(root,preferred!=null?preferred:selectedRow<rowViews.size()?rowViews.get(selectedRow):null);}
     private float gestureX, gestureY;
     private int gestureRow = -1;
@@ -162,7 +191,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private AlertDialog activeDialog;
     private String pendingBackup;
     private static final int EXPORT_SETTINGS = 4101, IMPORT_SETTINGS = 4102;
-    private final Runnable hold = () -> { if (confirmDown) { holdTriggered = true; showCategorySettings(); } };
+    private final Runnable hold = () -> { if (confirmDown) { holdTriggered = true; showQuickCategoryActions(); } };
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (clock != null) clock.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
@@ -177,7 +206,8 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         super.onCreate(state);
         store = new LauncherStore(this); layout = store.layout(); categories = store.categories();
         boolean firstRun=!store.settings().getBoolean("onboardingDone",false)&&!store.settings().getBoolean("inventoryReady",false);
-        if(state==null)selectedRow=RuntimeOptions.initialRow(store.settings(),categories);
+        if(isHomeIntent(getIntent()))selectedRow=RuntimeOptions.homeRow(store.settings(),categories);
+        else if(state==null)selectedRow=RuntimeOptions.initialRow(store.settings(),categories);
         VpnSupport vpnSupport=new VpnSupport(this);
         scenarioRunner = new ScenarioRunner(new ScenarioRunner.Host() {
             public long now() { return android.os.SystemClock.elapsedRealtime(); }
@@ -196,7 +226,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         });
         WebRuntime.get(this).attach(this);
         if (state != null) pendingBackup = state.getString("pendingBackup");
-        if (state != null) selectedRow = Math.max(0, Math.min(categories.size() - 1, state.getInt("row", 1)));
+        if (state != null && !isHomeIntent(getIntent())) selectedRow = Math.max(0, Math.min(categories.size() - 1, state.getInt("row", 1)));
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN);
         buildUi();
@@ -212,7 +242,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private void wakeIdle(){handler.removeCallbacks(dimIdle);if(idleShade!=null)idleShade.setAlpha(0);if(resumed){int minutes=store.settings().getInt("idleMinutes",2);if(minutes>0)handler.postDelayed(dimIdle,minutes*60000L);}}
     @Override public void onUserInteraction(){super.onUserInteraction();wakeIdle();}
     @Override protected void onResume() {
-        super.onResume(); resumed = true; wakeIdle(); confirmDown = false; handler.removeCallbacks(hold);
+        super.onResume(); resumed = true; remoteHint.resume(); wakeIdle(); confirmDown = false; handler.removeCallbacks(hold);
         if(!uiSignature.equals(signature())){layout=store.layout();buildUi();}
         refreshMotion(root); updateIconMotion();
         scenarioRunner.foregroundChanged(true);
@@ -220,7 +250,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     }
     @Override protected void onPause() {
         stopSplit();
-        resumed = false; handler.removeCallbacks(dimIdle);stopIconMotion(); cancelMotion(root); scenarioRunner.foregroundChanged(false); confirmDown = false; handler.removeCallbacks(hold); handler.removeCallbacks(tick); super.onPause();
+        resumed = false; remoteHint.pause(); handler.removeCallbacks(dimIdle);stopIconMotion(); cancelMotion(root); scenarioRunner.foregroundChanged(false); confirmDown = false; handler.removeCallbacks(hold); handler.removeCallbacks(tick); super.onPause();
     }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
@@ -228,14 +258,37 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         handler.post(this::updateIconMotion);
     }
     @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent); setIntent(intent); alternativeMode = false; selectedApp = 0;
+        super.onNewIntent(intent); setIntent(intent);
+        if(isHomeIntent(intent)){goHome();return;}
+        alternativeMode = false; selectedApp = 0;
         if (ready) render();
+    }
+    static boolean isHomeIntent(Intent intent) {
+        return intent!=null&&Intent.ACTION_MAIN.equals(intent.getAction())&&intent.hasCategory(Intent.CATEGORY_HOME);
+    }
+    private void goHome(){
+        int generation=++homeGeneration;
+        confirmDown=false;holdTriggered=false;handler.removeCallbacks(hold);
+        returnToSettings=false;
+        View focused=activeDialog==null?getCurrentFocus():activeDialog.getCurrentFocus();
+        if(focused instanceof EditText){
+            android.view.inputmethod.InputMethodManager ime=getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if(ime!=null)ime.hideSoftInputFromWindow(focused.getWindowToken(),0);
+        }
+        dismissDialogs();
+        updateInput(false);remoteHint.input();
+        selectedApp=0;alternativeMode=false;
+        selectedRow=RuntimeOptions.homeRow(store.settings(),categories);
+        if(ready)render();
+        handler.post(()->{
+            if(generation==homeGeneration&&resumed&&ready&&!isDestroyed()&&activeDialog==null)restoreFocus(null);
+        });
     }
     @Override protected void onSaveInstanceState(Bundle state) { state.putInt("row", selectedRow); state.putString("pendingBackup", pendingBackup); super.onSaveInstanceState(state); }
     @Override public void onDestroy() {
         stopSplit();
         WebRuntime.get(this).detach(this); scenarioRunner.cancel(); stopIconMotion(); dismissDialogs();
-        unregisterReceiver(packageChanges); handler.removeCallbacksAndMessages(null); worker.shutdown(); store.close(); super.onDestroy();
+        remoteHint.pause(); unregisterReceiver(packageChanges); handler.removeCallbacksAndMessages(null); worker.shutdown(); store.close(); super.onDestroy();
     }
 
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -250,6 +303,10 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         GradientDrawable result = new GradientDrawable(); result.setColor(color); result.setCornerRadius(dp(20));
         if (stroke != 0) result.setStroke(dp(1), stroke); return result;
     }
+    private int cardRadiusPx(){return dp(VisualStyle.cardRadius(store.settings().getString(VisualStyle.CARD_RADIUS_KEY,VisualStyle.CARD_RADIUS_DEFAULT)));}
+    private GradientDrawable cardSurface(int color,int stroke){
+        GradientDrawable card=surface(color,stroke);card.setCornerRadius(cardRadiusPx());return card;
+    }
     private void actionable(View view) {
         view.setFocusable(true); view.setClickable(true);
         focusOutline(view, INK);
@@ -259,14 +316,11 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     }
     private void focusOutline(View view, int color) {
         if(view instanceof SeekBar){android.content.res.ColorStateList tint=android.content.res.ColorStateList.valueOf(ACCENT);((SeekBar)view).setProgressTintList(tint);((SeekBar)view).setThumbTintList(tint);}
-        StateListDrawable outline = new StateListDrawable();
-        GradientDrawable focused = new GradientDrawable(); focused.setColor(Color.TRANSPARENT);
-        focused.setCornerRadius(dp(20)); focused.setStroke(dp(2), color);
-        outline.addState(new int[]{android.R.attr.state_focused},new AccentOutline(view,theme,dp(20),dp(2)));
-        outline.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        view.setForeground(outline);
-        outline.setEnterFadeDuration(motionDuration()); outline.setExitFadeDuration(motionDuration());
+        AccentOutline.attach(view,theme,dp(20),dp(2));
     }
+
+    private void singleFocusOutline(View row){singleFocusOutline(row,dp(20));}
+    private void singleFocusOutline(View row,int radius){AccentOutline.attach(row,theme,radius,dp(2));}
 
     private int motionDuration() { return VisualStyle.duration(visualStyle==null?"short":visualStyle.motion, android.animation.ValueAnimator.areAnimatorsEnabled()); }
     private boolean smoothScroll() { return motionDuration()>0 && visualStyle.motion.equals("smooth"); }
@@ -314,13 +368,15 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         menuButton = text("☰  Adaptive TV", 18, INK); menuButton.setPadding(dp(8), dp(10), dp(8), dp(10));
         menuButton.setContentDescription("Боковое меню"); actionable(menuButton); menuButton.setOnClickListener(v -> showDrawer());
         header.addView(menuButton, new LinearLayout.LayoutParams(0, dp(46), 1));
-        searchButton = text(compact ? "⌕  Поиск" : "⌕  Поиск торрентов", 15, INK); searchButton.setContentDescription("Поиск торрентов"); searchButton.setPadding(dp(16), dp(10), dp(16), dp(10));
-        actionable(searchButton); searchButton.setBackground(surface(PANEL, 0)); searchButton.setOnClickListener(v -> openTorrentSearch());
-        searchButton.setOnFocusChangeListener((v, focused) -> v.setBackground(surface(PANEL, focused ? ACCENT : 0)));
+        searchButton = text("", 15, INK); searchButton.setPadding(dp(16), dp(10), dp(16), dp(10));
+        actionable(searchButton);
+        searchButton.setOnClickListener(v -> { if (sourcePreferences().torrentsInHeader()) openTorrentSearch(); else showTvSources(); });
+        searchButton.setOnFocusChangeListener((v, focused) -> paintHeaderAction(focused));
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-2, dp(46)); searchParams.rightMargin = dp(25); header.addView(searchButton, searchParams);
         searchButton.setVisibility(store.searchVisible() ? View.VISIBLE : View.GONE);
         clock = text("", compact ? 20 : 24, INK); header.addView(clock);
         root.addView(header, new LinearLayout.LayoutParams(-1, dp(46)));
+        updateHeaderAction();
 
         LinearLayout main = horizontal(); main.setGravity(Gravity.TOP);main.setClipChildren(false);main.setClipToPadding(false);
         LinearLayout.LayoutParams mainParams = new LinearLayout.LayoutParams(-1, 0, 1); mainParams.topMargin = dp(15); mainParams.bottomMargin = dp(12);
@@ -338,25 +394,30 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         heroName = text("", compact ? 32 : 52, INK); heroName.setMaxLines(2); heroName.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, -2); nameParams.topMargin = dp(15); nameParams.bottomMargin = dp(12); hero.addView(heroName, nameParams);
         heroMode = text("", 12, MUTED); hero.addView(heroMode);
-        launchButton = new Button(this); launchButton.setText("Открыть"); launchButton.setTextSize(15); launchButton.setTextColor(DARK); launchButton.setBackground(surface(ACCENT, 0));
+        launchButton = new Button(this); FontChoice.apply(launchButton); launchButton.setText("Открыть"); launchButton.setTextSize(15); launchButton.setTextColor(DARK); launchButton.setBackground(surface(ACCENT, 0));
         LinearLayout actions = horizontal();
         heroActions=actions;
         LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(48)); actionsParams.topMargin = dp(compact ? 12 : 22); actionsParams.bottomMargin = dp(14); hero.addView(actions, actionsParams);
         launchButton.setMinWidth(0); launchButton.setTextSize(14 * tuning.textScale()); focusOutline(launchButton, DARK);
+        launchButton.setOnFocusChangeListener((v,focused)->{
+            v.setBackground(surface(focused?theme.selection:ACCENT,0));
+            launchButton.setTextColor(focused?INK:DARK);
+        });
         LinearLayout.LayoutParams launchParams = new LinearLayout.LayoutParams(0, -1, 1); launchParams.rightMargin = dp(8); actions.addView(launchButton, launchParams);
-        otherButton = new Button(this); otherButton.setTextSize(13 * tuning.textScale()); otherButton.setMinWidth(0); otherButton.setTextColor(INK); otherButton.setBackground(surface(PANEL, 0)); focusOutline(otherButton, INK);
+        otherButton = new Button(this); FontChoice.apply(otherButton); otherButton.setTextSize(13 * tuning.textScale()); otherButton.setMinWidth(0); otherButton.setTextColor(INK); otherButton.setBackground(surface(PANEL, 0)); focusOutline(otherButton, INK);
         actions.addView(otherButton, new LinearLayout.LayoutParams(0, -1, 1));
         otherButton.setOnClickListener(v -> { if (alternativeMode) returnToPrimary(); else nextAlternative(selectedRow); });
-        launchButton.setOnClickListener(v -> launchSelected()); launchButton.setOnLongClickListener(v -> { showCategorySettings(); return true; });
+        launchButton.setOnClickListener(v -> launchSelected()); launchButton.setOnLongClickListener(v -> { showQuickCategoryActions(); return true; });
         alternativeScroll = new HorizontalScrollView(this); alternativeScroll.setHorizontalScrollBarEnabled(false);
         alternatives = horizontal(); alternativeScroll.addView(alternatives); hero.addView(alternativeScroll, new LinearLayout.LayoutParams(-1, dp(split()?Math.max(120,Math.round(112*tuning.textScale())):tuning.tileHeight()+18)));
 
         status = text("Поиск установленных приложений…", 12, MUTED); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         root.addView(status, new LinearLayout.LayoutParams(-1, dp(22)));
-        hints = text("", 11, MUTED); updateHints();
+        if(hints!=null)hints.animate().cancel();
+        hints = text("", 11, MUTED); updateHints(); showRemoteHint(remoteHint.isShown(),false);
         root.addView(hints, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);idleShade=new View(this);idleShade.setBackgroundColor(android.graphics.Color.BLACK);idleShade.setAlpha(0);idleShade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);addContentView(idleShade,new android.view.ViewGroup.LayoutParams(-1,-1));wakeIdle();createRows(); handler.removeCallbacks(tick); tick.run();
-        WindowFocus.tvTargets(root,inputMode().equals("tv"));
+        updateHomeFocusTargets();
         if (ready) render();
         splitRaised=alternativeMode;splitPhase(alternativeMode?1:0);
         if(changing) reveal(root);
@@ -387,8 +448,8 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
             TextView choose = text("›", 30, ACCENT); choose.setGravity(Gravity.CENTER); choose.setContentDescription("Выбрать приложение: " + categories.get(i).title); actionable(choose);
             choose.setOnClickListener(v -> nextAlternative(rowIndex));
             row.addView(choose, new LinearLayout.LayoutParams(dp(44), dp(48))); choiceButtons.add(choose);
-            actionable(row); focusOutline(row,ACCENT); row.setElevation(dp(theme.shadow==0?0:1));row.setOnClickListener(v -> { selectRow(rowIndex);if(split()){selectedApp=0;alternativeMode=false;}launchSelected(); });
-            row.setOnLongClickListener(v -> { selectedRow = rowIndex; selectedApp = 0; showCategorySettings(); return true; });
+            actionable(row); singleFocusOutline(row,cardRadiusPx()); row.setElevation(dp(theme.shadow==0?0:1));row.setOnClickListener(v -> { selectRow(rowIndex);if(split()){selectedApp=0;alternativeMode=false;}launchSelected(); });
+            row.setOnLongClickListener(v -> { selectedRow = rowIndex; selectedApp = 0; showQuickCategoryActions(); return true; });
             int rowHeight = Math.max(tuning.rowHeight(compact), layout.equals("spotlight") ? 0 : tuning.tileHeight() + 12);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(rowHeight), 1); params.bottomMargin = dp(tuning.spacing());
             // Scroll on small screens; never compress rows below a readable/tappable size.
@@ -403,7 +464,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
                 List<AppEntry> loaded = AppCatalog.load(getApplicationContext());
                 handler.post(() -> {
                     if (isDestroyed() || generation != loadGeneration) return;
-                    apps = loaded; store.reconcileInventory(apps); refreshRanking(); ready = true; render();if(getIntent().getBooleanExtra("openNew",false)){getIntent().removeExtra("openNew");showApps(true);}
+                    apps = loaded; store.reconcileInventory(apps); updateNewCount(); refreshRanking(); ready = true; render();if(getIntent().getBooleanExtra("openNew",false)){getIntent().removeExtra("openNew");showApps(true);}
                 });
             } catch (RuntimeException error) {
                 handler.post(() -> { if (!isDestroyed()) status.setText("Не удалось прочитать приложения. Откройте меню и обновите список."); });
@@ -421,7 +482,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         ranked.clear();
         for (Category category : categories) {
             List<AppEntry> members = new ArrayList<>();
-            for (AppEntry app : apps) if (store.category(app).equals(category.id)) members.add(app);
+            for (AppEntry app : apps) if (!store.isHidden(app) && store.category(app).equals(category.id)) members.add(app);
             String pin = store.pin(category);
             members.sort(Comparator.<AppEntry>comparingInt(a -> a.id.equals(pin) ? 0 : 1)
                     .thenComparing(Comparator.comparingInt((AppEntry a) -> a.score + store.priority(a.id)).reversed())
@@ -447,7 +508,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
             subtitles.get(i).setText(app == null ? "Нет приложений · удерживайте OK" : app.label);
             choiceButtons.get(i).setVisibility(!split()&&entries.size() > 1 ? View.VISIBLE : View.GONE);
             if(renderedRow<0 || (i==renderedRow)!=(i==selectedRow) || renderedOverlay!=(activeDialog!=null)) {
-                android.graphics.drawable.Drawable next=surface(active ? theme.selection : PANEL, active && activeDialog==null ? ACCENT : theme.line);
+                android.graphics.drawable.Drawable next=cardSurface(active ? theme.selection : PANEL, active ? 0 : theme.line);
                 int duration=motionDuration();
                 if(renderedRow>=0 && duration>0 && resumed) {
                     android.graphics.drawable.TransitionDrawable transition=new android.graphics.drawable.TransitionDrawable(new android.graphics.drawable.Drawable[]{rowSurfaces.get(i),next});
@@ -503,7 +564,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     private void styleAppButton(TextView button,int column,boolean selected) {
         if(Boolean.valueOf(selected).equals(button.getTag())) return;
         button.setTag(selected); button.setTextColor(selected&&!theme.outline?DARK:INK);
-        button.setBackground(surface(selected ? (theme.outline?theme.selection:ACCENT) : layout.equals("ribbons")||split() ? PANEL : Color.TRANSPARENT,split()?selected?ACCENT:theme.line:0));
+        button.setBackground(cardSurface(selected ? (theme.outline?theme.selection:ACCENT) : layout.equals("ribbons")||split() ? PANEL : Color.TRANSPARENT,split()&&!selected?theme.line:0));
         button.setAlpha(selected?1f:Math.max(.35f,1f-column*.19f));
     }
 
@@ -515,12 +576,12 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         button.setMaxLines(1); button.setEllipsize(TextUtils.TruncateAt.END); button.setContentDescription(app.label);
         if(split())button.setMaxLines(4);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(layout.equals("quiet") ? -2 : dp(tuning.tileWidth()), dp(split()?Math.max(104,Math.round(104*tuning.textScale())):tuning.tileHeight())); params.rightMargin = dp(tuning.spacing()); button.setLayoutParams(params);
-        actionable(button); button.setOnClickListener(v -> {
+        actionable(button); singleFocusOutline(button,cardRadiusPx()); button.setOnClickListener(v -> {
             if(split()){selectedRow=row;selectedApp=column;alternativeMode=true;launchSelected();return;}
             if (selectedRow == row && selectedApp == column) launchSelected();
             else { selectedRow = row; selectedApp = column; alternativeMode = column > 0; render(); }
         });
-        button.setOnLongClickListener(v -> { selectedRow = row; selectedApp = column; showCategorySettings(); return true; });
+        button.setOnLongClickListener(v -> { selectedRow = row; selectedApp = column; showQuickCategoryActions(); return true; });
         if(split())button.setOnFocusChangeListener((v,focused)->{if(focused&&ready&&!rendering&&activeDialog==null&&(selectedApp!=column||!alternativeMode)){selectedRow=row;selectedApp=column;alternativeMode=true;render();}});
         return button;
     }
@@ -579,9 +640,9 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         int code = event.getKeyCode();
         if(activeDialog!=null&&activeDialog.isShowing())return activeDialog.dispatchKeyEvent(event);
         if (!ready) return super.dispatchKeyEvent(event);
-        if (event.getAction() == KeyEvent.ACTION_DOWN) { updateInput(false); }
+        if (event.getAction() == KeyEvent.ACTION_DOWN) { updateInput(false); noteRemoteHint(code); }
         if (code == KeyEvent.KEYCODE_SEARCH) { if (event.getAction() == KeyEvent.ACTION_UP) openTorrentSearch(); return true; }
-        boolean headerFocused = getCurrentFocus() == menuButton || getCurrentFocus() == searchButton;
+        boolean headerFocused = getCurrentFocus() == searchButton && searchButton.isShown();
         if (headerFocused && isConfirm(code)) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) getCurrentFocus().performClick();
             return true;
@@ -599,10 +660,13 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
             if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
             confirmDown = false; handler.removeCallbacks(hold);
             if (headerFocused && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
-                if (code == KeyEvent.KEYCODE_DPAD_LEFT || !store.searchVisible()) menuButton.requestFocus(); else searchButton.requestFocus(); return true;
+                if (code == KeyEvent.KEYCODE_DPAD_LEFT) showDrawer(); return true;
             }
             if (headerFocused && (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_BACK)) { render(); return true; }
-            if (code == KeyEvent.KEYCODE_DPAD_UP && selectedRow == 0 && !alternativeMode) { menuButton.requestFocus(); status.setText("HOME · → поиск торрентов · ↓ категории"); return true; }
+            if (code == KeyEvent.KEYCODE_DPAD_UP && selectedRow == 0 && !alternativeMode) {
+                if (searchButton.isShown() && searchButton.isEnabled()) searchButton.requestFocusFromTouch();
+                return true;
+            }
             if (code == KeyEvent.KEYCODE_MENU) { showDrawer(); return true; }
             if (code == KeyEvent.KEYCODE_BACK) { if(scenarioRunner.active()) scenarioRunner.cancel(); else scenarioNotice=null; alternativeMode = false; selectedApp = 0; render(); return true; }
             if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -660,19 +724,208 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
             }
         }.setTitle(title);
     }
+    private static final String NEW_COUNTER_TAG = "new-apps-counter";
+    private String newCountLabel() { return "NEW · " + store.newApps(apps).size(); }
+    private void updateNewCount() {
+        String label = newCountLabel();
+        for (AlertDialog window : dialogs) {
+            if (window.getWindow() == null) continue;
+            TextView count = window.getWindow().getDecorView().findViewWithTag(NEW_COUNTER_TAG);
+            if (count != null) count.setText(label);
+        }
+    }
     private void showDrawer() {
-        int count=0;for(AppEntry app:apps)if(store.category(app).equals(Category.INBOX.id))count++;
-        String[] choices={"Все приложения","NEW · "+count,"Настройки","Поиск торрентов"},glyphs={"apps","new","system","search"};
+        String[] choices={"Все приложения",newCountLabel(),"Настройки","Поиск торрентов"},glyphs={"apps","new","system","search"};
         LinearLayout content=panelContent("Меню"),list=column();ScrollView scroll=new ScrollView(this);scroll.addView(list);content.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
-        for(int i=0;i<choices.length;i++){final int index=i;LinearLayout row=panelRow(choices[i],null,glyphs[i]);list.addView(row,new LinearLayout.LayoutParams(-1,-2));row.setOnClickListener(v->{switch(index){case 0:showApps(false);break;case 1:showApps(true);break;case 2:showSettingsGroup();break;case 3:dismissDialogs();openTorrentSearch();break;}});}
+        for(int i=0;i<choices.length;i++){final int index=i;LinearLayout row=panelRow(choices[i],null,glyphs[i]);if(index==1)((ViewGroup)row.getChildAt(1)).getChildAt(0).setTag(NEW_COUNTER_TAG);list.addView(row,new LinearLayout.LayoutParams(-1,-2));row.setOnClickListener(v->{switch(index){case 0:showApps(false);break;case 1:showApps(true);break;case 2:showSettingsGroup();break;case 3:dismissDialogs();openTorrentSearch();break;}});}
         FloatingPanel drawer=new FloatingPanel(this,content,false,motionDuration());trackDialog(drawer);drawer.setOnKeyListener((d,code,event)->{if(code==KeyEvent.KEYCODE_DPAD_RIGHT){if(event.getAction()==KeyEvent.ACTION_UP)drawer.dismiss();return true;}return false;});drawer.show();WindowFocus.tvTargets(content,inputMode().equals("tv"));if(!touchInput())WindowFocus.restore(content,list.getChildAt(0));handler.post(this::updateIconMotion);
+    }
+    private TvSourcePreferences sourcePreferences(){return new TvSourcePreferences(store.settings());}
+    private void updateHeaderAction() {
+        boolean torrents = sourcePreferences().torrentsInHeader();
+        String title = torrents ? "Поиск торрентов" : "Источники";
+        searchButton.setText(torrents&&compact?"Поиск":title);
+        searchButton.setContentDescription(title);
+        searchButton.setGravity(Gravity.CENTER);
+        if(torrents)searchButton.setTextSize(15*tuning.textScale());
+        else searchButton.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,clock.getTextSize());
+        int vPadding=dp(torrents?10:6);
+        searchButton.setPadding(dp(16),vPadding,dp(16),vPadding);
+        android.graphics.Paint.FontMetricsInt metrics=searchButton.getPaint().getFontMetricsInt();
+        int height=Math.max(dp(46),metrics.descent-metrics.ascent+2*vPadding);
+        ViewGroup.LayoutParams buttonSize=searchButton.getLayoutParams();
+        if(buttonSize.height!=height){buttonSize.height=height;searchButton.setLayoutParams(buttonSize);}
+        View header=(View)searchButton.getParent();
+        ViewGroup.LayoutParams headerSize=header.getLayoutParams();
+        if(headerSize.height!=height){headerSize.height=height;header.setLayoutParams(headerSize);}
+        searchButton.setDefaultFocusHighlightEnabled(false);
+        searchButton.setForeground(null);
+        paintHeaderAction(searchButton.hasFocus());
+    }
+    private void paintHeaderAction(boolean focused){
+        GradientDrawable capsule=new GradientDrawable();
+        capsule.setColor(focused?theme.selection:PANEL);
+        capsule.setCornerRadius(searchButton.getLayoutParams().height/2f);
+        if(focused){
+            int border=ThemePalette.contrast(ACCENT,theme.selection)>=3?ACCENT:INK;
+            capsule.setStroke(dp(2),border);
+        }
+        searchButton.setBackground(capsule);
+    }
+    private void showTvSources(){
+        TvSourcePreferences prefs = sourcePreferences();
+        List<TvSources.Input> all = new ArrayList<>();
+        boolean readFailed = false;
+        try { all = TvSources.read(this); } catch (RuntimeException failure) { readFailed = true; }
+        List<TvSources.Input> visible = prefs.visible(all);
+        LinearLayout content = panelContent("Источники");
+        LinearLayout list = column();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFocusable(false);
+        scroll.addView(list);
+        content.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+        int[] anchor = new int[2];
+        searchButton.getLocationOnScreen(anchor);
+        int right = getResources().getDisplayMetrics().widthPixels - anchor[0] - searchButton.getWidth();
+        int below = anchor[1] + searchButton.getHeight() + dp(6);
+        FloatingPanel dropdown = new FloatingPanel(this, content, true, motionDuration(), below, right);
+        if (visible.isEmpty()) {
+            String message = readFailed ? "Не удалось получить список входов."
+                    : (all.isEmpty() ? "Телевизор не передал лаунчеру список входов.\n" + TvSources.REMOTE_HINT
+                    : "Все входы скрыты. Включите нужные в настройках.");
+            TextView explanation = text(message, 14, MUTED);
+            explanation.setPadding(dp(10), 0, dp(10), dp(12));
+            list.addView(explanation);
+            LinearLayout settings = panelRow("Настроить источники", null, "system");
+            list.addView(settings);
+            settings.setOnClickListener(v -> showTvSourceSettings());
+        } else {
+            for (TvSources.Input input : visible) {
+                String name = prefs.caption(input);
+                String details = name.equals(input.label()) ? input.description() : input.label() + " · " + input.description();
+                LinearLayout row = panelRow(name, details, "tv");
+                list.addView(row);
+                row.setOnClickListener(v -> launchTvSource(input, name));
+            }
+        }
+        trackDialog(dropdown);
+        dropdown.show();
+        WindowFocus.tvTargets(content, inputMode().equals("tv"));
+        if (!touchInput()) WindowFocus.restore(content, null);
+        handler.post(this::updateIconMotion);
+    }
+    private void launchTvSource(TvSources.Input input, String name) {
+        if (input.passthrough()) {
+            startActivity(new Intent(this,TvSourceActivity.class)
+                    .putExtra(TvSourceActivity.INPUT,input.id()).putExtra(TvSourceActivity.LABEL,name));
+            return;
+        }
+        Intent stock = null;
+        try { stock = TvSources.stockTv(this, null); } catch (RuntimeException ignored) {}
+        if (stock == null) {
+            dialog(name).setMessage("Этот источник открывается в штатном приложении телевизора.\n\n"
+                    + TvSources.REMOTE_HINT).setNegativeButton("Назад",null).show();
+            return;
+        }
+        try { startActivity(stock); } catch (RuntimeException error) {
+            dialog("Не удалось открыть приложение ТВ").setMessage(TvSources.REMOTE_HINT).setNegativeButton("Назад",null).show();
+        }
+    }
+    private void showTvSourceSettings() {
+        TvSourcePreferences prefs = sourcePreferences();
+        LinearLayout form = column();
+        form.setPadding(dp(18), dp(6), dp(18), dp(12));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(form);
+        LinearLayout header = panelRow("Кнопка справа на главном экране",
+                prefs.torrentsInHeader() ? "Поиск торрентов" : "Источники", "system");
+        form.addView(header);
+        TextView headerValue = (TextView)((ViewGroup)header.getChildAt(1)).getChildAt(1);
+        header.setOnClickListener(v -> dialog("Кнопка справа на главном экране").setSingleChoiceItems(
+                new String[]{"Источники", "Поиск торрентов"}, prefs.torrentsInHeader()?1:0, (choice,index) -> {
+                    prefs.setTorrentsInHeader(index == 1);
+                    updateHeaderAction();
+                    headerValue.setText(index == 1 ? "Поиск торрентов" : "Источники");
+                    choice.dismiss();
+                }).setNegativeButton("Назад",null).show());
+        TextView hint = text("Галочками выберите входы для меню. Нажмите на название, чтобы изменить его.", 14, MUTED);
+        hint.setPadding(dp(10), dp(12), dp(10), dp(8));
+        form.addView(hint);
+        List<TvSources.Input> inputs=new ArrayList<>();
+        boolean failed=false;
+        try { inputs=TvSources.read(this); } catch (RuntimeException failure) { failed=true; }
+        if(inputs.isEmpty()){
+            String message=failed?"Не удалось получить список входов.":"Телевизор не передал лаунчеру список входов.";
+            form.addView(text(message+"\n"+TvSources.REMOTE_HINT,14,MUTED));
+        }
+        for(TvSources.Input input:inputs){
+            LinearLayout row=horizontal();
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TvSourceCheckBox check=new TvSourceCheckBox(this,theme);
+            check.setChecked(prefs.enabled(input.id()));
+            check.setContentDescription("Показывать вход: "+input.label());
+            check.setOnCheckedChangeListener((button,enabled)->prefs.setEnabled(input.id(),enabled));
+            row.addView(check,new LinearLayout.LayoutParams(dp(52),dp(56)));
+            LinearLayout rename=panelRow(prefs.caption(input),"Системное имя: "+input.label(),"tv");
+            TextView caption=(TextView)((ViewGroup)rename.getChildAt(1)).getChildAt(0);
+            rename.setOnClickListener(v->showTvSourceAlias(input,prefs,()->caption.setText(prefs.caption(input))));
+            row.addView(rename,new LinearLayout.LayoutParams(0,-2,1));
+            form.addView(row);
+        }
+        dialog("Источники").setView(scroll).setNegativeButton("Назад",null).show();
+    }
+    private void showTvSourceAlias(TvSources.Input input,TvSourcePreferences prefs,Runnable redraw) {
+        String[] options=new String[TvSourcePreferences.PRESETS.length+2];
+        options[0]="Своё название…";
+        System.arraycopy(TvSourcePreferences.PRESETS,0,options,1,TvSourcePreferences.PRESETS.length);
+        options[options.length-1]="Вернуть системное имя";
+        dialog(input.label()+" · название").setItems(options,(choice,which)->{
+            if(which==0){
+                EditText edit=new EditText(this);
+                edit.setSingleLine();
+                edit.setHint(input.label());
+                edit.setText(prefs.alias(input.id()));
+                edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
+                dialog("Название входа").setView(dialogStyle.fields(edit)).setPositiveButton("Сохранить",(d,w)->{
+                    prefs.setAlias(input.id(),edit.getText().toString());
+                    redraw.run();
+                }).setNegativeButton("Отмена",null).show();
+            }else{
+                prefs.setAlias(input.id(),which==options.length-1?"":options[which]);
+                redraw.run();
+            }
+        }).setNegativeButton("Назад",null).show();
     }
     private boolean returnToSettings;
     private void openSettingsScreen(Class<? extends Activity> type){returnToSettings=true;dismissDialogs();startActivity(new Intent(this,type));}
-    private void showSettingsGroup(){String[] names={"Внешний вид","Поведение и запуск","Режим ввода","Веб-управление","Сценарии","Категории","Сохранение и перенос","Настройки Android","О лаунчере"};AlertDialog settings=dialog("Настройки").setItems(names,null).setNegativeButton("Назад",null).create();settings.show();settings.getListView().setOnItemClickListener((parent,view,index,id)->{switch(index){case 0:openSettingsScreen(ThemeEditorActivity.class);break;case 1:openSettingsScreen(PreferencesActivity.class);break;case 2:showInputMode();break;case 3:openSettingsScreen(WebAdminActivity.class);break;case 4:showScenarios();break;case 5:showCategoryManager();break;case 6:showBackupMenu();break;case 7:dismissDialogs();launch(new AppEntry("@settings","Настройки Android",null));break;case 8:showAbout();break;}});}
-    private void showAbout(){dialog("О лаунчере").setMessage("Adaptive TV\n\nЛюбимые фильмы, телеканалы, YouTube и другие приложения — на одном домашнем экране. Открывайте нужное с пульта одним нажатием, а когда хочется другого — выбирайте стрелками.\n\nЛаунчер подбирает приложения по вашим привычкам. Закрепляйте любимые, создавайте свои разделы и выбирайте оформление. Настройки доступны на телевизоре и в браузере домашней сети.\n\nВерсия 0.6.6").setPositiveButton("Понятно",null).show();}
+    private record SettingsItem(String label, Runnable open) {}
+    private void showSettingsGroup(){
+        SettingsItem[] items={
+            new SettingsItem("Внешний вид",()->openSettingsScreen(ThemeEditorActivity.class)),
+            new SettingsItem("Источники",this::showTvSourceSettings),
+            new SettingsItem("Поведение и запуск",()->openSettingsScreen(PreferencesActivity.class)),
+            new SettingsItem("Режим ввода",this::showInputMode),
+            new SettingsItem("Сценарии",this::showScenarios),
+            new SettingsItem("Категории",this::showCategoryManager),
+            new SettingsItem("Скрытые приложения",this::showHiddenApps),
+            new SettingsItem("Веб-управление",()->openSettingsScreen(WebAdminActivity.class)),
+            new SettingsItem("Настройки Android",()->{dismissDialogs();launch(new AppEntry("@settings","Настройки Android",null));}),
+            new SettingsItem("Сохранение и перенос",this::showBackupMenu),
+            new SettingsItem("О лаунчере",this::showAbout)
+        };
+        String[] labels=new String[items.length];
+        for(int i=0;i<items.length;i++)labels[i]=items[i].label();
+        AlertDialog settings=dialog("Настройки").setItems(labels,null).setNegativeButton("Назад",null).create();
+        settings.show();
+        settings.getListView().setOnItemClickListener((parent,view,index,id)->items[index].open().run());
+    }
+    private String installedVersion(){
+        try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(android.content.pm.PackageManager.NameNotFoundException ignored){return "—";}
+    }
+    private void showAbout(){dialog("О лаунчере").setMessage("Adaptive TV\n\nЛюбимые фильмы, телеканалы, YouTube и другие приложения — на одном домашнем экране. Открывайте нужное с пульта одним нажатием, а когда хочется другого — выбирайте стрелками.\n\nЛаунчер подбирает приложения по вашим привычкам. Закрепляйте любимые, создавайте свои разделы и выбирайте оформление. Настройки доступны на телевизоре и в браузере домашней сети.\n\nВерсия "+installedVersion()).setPositiveButton("Понятно",null).show();}
 
-    private void showInputMode(){dialog("Режим ввода").setSingleChoiceItems(RuntimeOptions.INPUT_LABELS,Math.max(0,VisualStyle.index(RuntimeOptions.INPUT_MODES,inputMode())),(d,index)->{store.settings().edit().putString("inputMode",RuntimeOptions.INPUT_MODES[index]).apply();updateInput(lastTouch);WindowFocus.tvTargets(root,inputMode().equals("tv"));render();uiSignature=signature();d.dismiss();}).setNegativeButton("Назад",null).show();}
+    private void showInputMode(){dialog("Режим ввода").setSingleChoiceItems(RuntimeOptions.INPUT_LABELS,Math.max(0,VisualStyle.index(RuntimeOptions.INPUT_MODES,inputMode())),(d,index)->{store.settings().edit().putString("inputMode",RuntimeOptions.INPUT_MODES[index]).apply();updateInput(lastTouch);updateHomeFocusTargets();render();uiSignature=signature();d.dismiss();}).setNegativeButton("Назад",null).show();}
     private void showAppearance(){openSettingsScreen(ThemeEditorActivity.class);}
     private void showTheme(){
         String[] choices={"Темы и цвета · предпросмотр","Цвет рамки иконки","Второй цвет градиента","Эффект рамки","Период перелива","Тени"};
@@ -688,7 +941,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         dialog("Цвет рамки иконки").setItems(colors,(d,index)->{
             if(index<values.length){store.settings().edit().putString(key,values[index]).apply();buildUi();return;}
             EditText input=new EditText(this);input.setSingleLine();input.setText(store.settings().getString(key,""));input.setHint("#RRGGBB");input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
-            AlertDialog edit=dialog("Свой цвет рамки").setView(input).setPositiveButton("Применить",null).setNegativeButton("Отмена",null).create();edit.show();edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String color=input.getText().toString().trim();if(!ThemePalette.validColor(color)){input.setError("Формат: #RRGGBB");return;}store.settings().edit().putString(key,color).apply();edit.dismiss();buildUi();});
+            AlertDialog edit=dialog("Свой цвет рамки").setView(dialogStyle.fields(input)).setPositiveButton("Применить",null).setNegativeButton("Отмена",null).create();edit.show();edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String color=input.getText().toString().trim();if(!ThemePalette.validColor(color)){input.setError("Формат: #RRGGBB");return;}store.settings().edit().putString(key,color).apply();edit.dismiss();buildUi();});
         }).setNegativeButton("Назад",null).show();
     }
     private void showThemeSlider(String key,String title,int min,int max,int value){
@@ -788,29 +1041,90 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
 
     private long installedAt(AppEntry app){try{return getPackageManager().getPackageInfo(app.component.getPackageName(),0).firstInstallTime;}catch(Exception error){return 0;}}
     private void showApps(boolean inboxOnly) {
-        List<AppEntry> visible = new ArrayList<>();
-        for (AppEntry app : apps) if (!inboxOnly || store.category(app).equals(Category.INBOX.id)) visible.add(app);
+        List<AppEntry> visible = inboxOnly ? store.newApps(apps) : menuApps();
         if(inboxOnly) visible.sort(Comparator.comparingLong((AppEntry a)->installedAt(a)).reversed().thenComparing(a->a.label));
         String[] labels = new String[visible.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = visible.get(i).label;
-        if (labels.length == 0) { dialog("NEW").setMessage("Новых нераспределённых приложений нет.").setPositiveButton("Понятно", null).show(); return; }
-        dialog(inboxOnly ? "NEW · распределить приложения" : "Все приложения",true).setItems(labels, (d, which) -> {
+        if (labels.length == 0) {
+            dialog(inboxOnly ? "NEW" : "Все приложения")
+                    .setMessage(inboxOnly ? "Новых приложений нет." : "Нет доступных приложений.")
+                    .setNegativeButton("Назад", null).show();
+            return;
+        }
+        AlertDialog.Builder listing = dialog(inboxOnly ? "NEW · распределить приложения" : "Все приложения",true).setItems(labels, (d, which) -> {
             AppEntry app = visible.get(which);
             if (inboxOnly) chooseDestination(app);
-            else dialog(app.label,true).setItems(new String[]{"Открыть", "Назначить категорию", "Настройки приложения", "Удалить"}, (inner, action) -> { if (action == 0) launch(app); else if(action==1) chooseDestination(app); else {try{startActivity(new android.content.Intent(action==2?android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS:android.content.Intent.ACTION_DELETE,android.net.Uri.parse("package:"+app.component.getPackageName())));}catch(Exception error){status.setText("Не удалось открыть системное действие");}} }).show();
-        }).setNegativeButton("Назад", null).show();
+            else showAppActions(app,d);
+        }).setNegativeButton("Назад", null);
+        if (inboxOnly) listing.setPositiveButton("Очистить NEW", (window, which) -> {
+            store.markNewSeen(visible);
+            updateNewCount();
+            window.dismiss();
+            handler.post(() -> { if (!isDestroyed() && resumed) showApps(true); });
+        });
+        listing.show();
+    }
+
+    private List<AppEntry> menuApps() {
+        List<AppEntry> visible = new ArrayList<>();
+        for (AppEntry entry : apps) if (!store.isHidden(entry)) visible.add(entry);
+        return visible;
+    }
+
+    private void showAppActions(AppEntry app, android.content.DialogInterface listing) {
+        boolean canHide = !app.id.startsWith("@") && app.component != null;
+        String[] actions = canHide
+                ? new String[]{"Открыть", "Назначить категорию", "Настройки приложения", "Скрыть из меню", "Удалить"}
+                : new String[]{"Открыть", "Назначить категорию", "Настройки приложения", "Удалить"};
+        dialog(app.label,true).setItems(actions,(details,action)->{
+            if(action==0){launch(app);return;}
+            if(action==1){chooseDestination(app);return;}
+            if(canHide && action==3){
+                store.setHidden(app,true);
+                updateNewCount(); refreshRanking(); render();
+                details.dismiss(); listing.dismiss();
+                handler.post(()->{if(!isDestroyed()&&resumed)showApps(false);});
+                return;
+            }
+            try {
+                startActivity(new Intent(action==2?Settings.ACTION_APPLICATION_DETAILS_SETTINGS:Intent.ACTION_DELETE,
+                        android.net.Uri.parse("package:"+app.component.getPackageName())));
+            }catch(Exception error){status.setText("Не удалось открыть системное действие");}
+        }).setNegativeButton("Назад",null).show();
+    }
+
+    private void showHiddenApps() {
+        List<AppEntry> hidden=new ArrayList<>();
+        for(AppEntry app:apps)if(store.isHidden(app))hidden.add(app);
+        hidden.sort(Comparator.comparing(app->app.label,String.CASE_INSENSITIVE_ORDER));
+        if(hidden.isEmpty()){
+            dialog("Скрытые приложения").setMessage("Нет скрытых приложений.").setNegativeButton("Назад",null).show();
+            return;
+        }
+        String[] labels=new String[hidden.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=hidden.get(i).label;
+        dialog("Скрытые приложения",true).setItems(labels,(list,which)->{
+            AppEntry app=hidden.get(which);
+            dialog(app.label).setMessage("Вернуть приложение в меню? Категория останется прежней.")
+                    .setPositiveButton("Вернуть",(restore,button)->{
+                        store.setHidden(app,false);
+                        updateNewCount();refreshRanking();render();
+                        restore.dismiss();list.dismiss();
+                        handler.post(()->{if(!isDestroyed()&&resumed)showHiddenApps();});
+                    }).setNegativeButton("Назад",null).show();
+        }).setNegativeButton("Назад",null).show();
     }
 
     private void chooseDestination(AppEntry app) {
         String[] names = new String[categories.size()]; for (int i = 0; i < names.length; i++) names[i] = categories.get(i).title;
         dialog(app.label + " → категория").setItems(names, (d, which) -> {
-            store.assign(app, categories.get(which)); refreshRanking(); render(); status.setText(app.label + " → " + categories.get(which).title);
+            store.assign(app, categories.get(which)); updateNewCount(); refreshRanking(); render(); status.setText(app.label + " → " + categories.get(which).title);
         }).setNegativeButton("Назад", null).show();
     }
 
     private void chooseAppForCategory() {
         Category destination = currentCategory();
-        List<AppEntry> available = new ArrayList<>(apps);
+        List<AppEntry> available = menuApps();
         Comparator<AppEntry> checkedFirst=Comparator.comparingInt((AppEntry app)->store.category(app).equals(destination.id)?0:1).thenComparing(app->app.label,String.CASE_INSENSITIVE_ORDER);
         available.sort(checkedFirst);
         String[] names = new String[available.size()]; for (int i = 0; i < names.length; i++) names[i] = available.get(i).label;
@@ -823,18 +1137,120 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         }).setNegativeButton("Готово",null).show();
     }
 
-    private void showCategorySettings() {
-        confirmDown = false;
-        dialog(currentCategory().title,true).setItems(new String[]{"Основное приложение", "Добавить / перенести приложение", "Статистика", "Переименовать категорию", "Удалить категорию", "Иконка категории"}, (d, which) -> {
-            switch (which) {
-                case 0: choosePrimary(); break;
-                case 1: chooseAppForCategory(); break;
-                case 2: showStatistics(); break;
-                case 3: editCategory(currentCategory()); break;
-                case 4: removeCategory(currentCategory()); break;
-                case 5: chooseCategoryIcon(currentCategory()); break;
+    private static final String MOVE_CATEGORY_UP = "Переместить категорию вверх";
+    private static final String MOVE_CATEGORY_DOWN = "Переместить категорию вниз";
+    private static final String SET_HOME_CATEGORY = "Категория по умолчанию для Home";
+    private static final String CURRENT_HOME_CATEGORY = "✓ Категория по умолчанию для Home";
+    private static final String ADD_CATEGORY = "+ Добавить категорию";
+
+    private android.widget.ArrayAdapter<String> categoryMenuAdapter(List<String> labels){
+        return new android.widget.ArrayAdapter<String>(new android.view.ContextThemeWrapper(this,theme.style()),
+                android.R.layout.simple_list_item_1,new ArrayList<>(labels)){
+            @Override public View getView(int position,View recycled,ViewGroup parent){
+                TextView label=(TextView)super.getView(position,recycled,parent);
+                label.setTextColor(INK);
+                FontChoice.apply(label);
+                return label;
             }
-        }).setNegativeButton("Назад", null).show();
+        };
+    }
+    private void replaceCategoryItems(AlertDialog dialog,List<String> items,int index){
+        android.widget.ListView list=dialog.getListView();
+        @SuppressWarnings("unchecked") android.widget.ArrayAdapter<String> adapter=
+                (android.widget.ArrayAdapter<String>)list.getAdapter();
+        adapter.setNotifyOnChange(false);
+        adapter.clear();
+        adapter.addAll(items);
+        adapter.notifyDataSetChanged();
+        list.setSelection(Math.max(0,Math.min(index,items.size()-1)));
+    }
+    private List<String> categoryActions(String id) {
+        List<String> actions=new ArrayList<>(java.util.Arrays.asList("Основное приложение",
+                "Добавить / перенести приложение","Статистика","Переименовать категорию","Удалить категорию","Иконка категории"));
+        actions.add(categories.get(RuntimeOptions.homeRow(store.settings(),categories)).id.equals(id)
+                ? CURRENT_HOME_CATEGORY : SET_HOME_CATEGORY);
+        if(Category.canMove(categories,id,-1))actions.add(MOVE_CATEGORY_UP);
+        if(Category.canMove(categories,id,1))actions.add(MOVE_CATEGORY_DOWN);
+        return actions;
+    }
+    private void showQuickCategoryActions(){
+        confirmDown=false;
+        Category destination=currentCategory();
+        dialog(destination.title,true).setItems(new String[]{"Добавить приложение","Перенести приложение","Основное приложение"},(d,index)->{
+            if(index==2)choosePrimary();
+            else chooseQuickAssignment(destination,index==1);
+        }).setNegativeButton("Назад",null).show();
+    }
+
+    private void chooseQuickAssignment(Category destination,boolean move){
+        List<AppEntry> candidates=new ArrayList<>();
+        for(AppEntry app:menuApps()){
+            String current=store.category(app);
+            if(current.equals(destination.id))continue;
+            boolean unassigned=Category.INBOX.id.equals(current);
+            if(move?!unassigned:unassigned)candidates.add(app);
+        }
+        candidates.sort(Comparator.comparing(app->app.label,String.CASE_INSENSITIVE_ORDER));
+        String title=move?"Перенести приложение":"Добавить приложение";
+        if(candidates.isEmpty()){
+            dialog(title).setMessage(move?"В других категориях нет приложений для переноса."
+                    :"Нет приложений без категории.").setNegativeButton("Назад",null).show();
+            return;
+        }
+        String[] names=new String[candidates.size()];
+        for(int i=0;i<names.length;i++){
+            AppEntry app=candidates.get(i);
+            String current=store.category(app);
+            int index=Category.indexOfId(categories,current);
+            names[i]=move&&index>=0?app.label+" · "+categories.get(index).title:app.label;
+        }
+        dialog(title).setItems(names,(d,index)->{
+            store.assign(candidates.get(index),destination);
+            selectedApp=0;
+            updateNewCount();
+            refreshRanking();
+            render();
+        }).setNegativeButton("Назад",null).show();
+    }
+
+    private void showCategorySettings(AlertDialog manager) {
+        confirmDown=false;
+        Category category=currentCategory();
+        AlertDialog actions=dialog(category.title).setAdapter(categoryMenuAdapter(categoryActions(category.id)),null)
+                .setNegativeButton("Назад",null).create();
+        actions.show();
+        actions.getListView().setOnItemClickListener((parent,view,index,rowId)->{
+            String action=(String)parent.getItemAtPosition(index);
+            switch(action){
+                case "Основное приложение":choosePrimary();break;
+                case "Добавить / перенести приложение":chooseAppForCategory();break;
+                case "Статистика":showStatistics();break;
+                case "Переименовать категорию":editCategory(category);break;
+                case "Удалить категорию":removeCategory(category);break;
+                case "Иконка категории":chooseCategoryIcon(category);break;
+                case SET_HOME_CATEGORY:
+                case CURRENT_HOME_CATEGORY:
+                    store.settings().edit().putString("startCategory",category.id).apply();
+                    replaceCategoryItems(actions,categoryActions(category.id),index);
+                    break;
+                case MOVE_CATEGORY_UP:
+                case MOVE_CATEGORY_DOWN:
+                    int step=action.equals(MOVE_CATEGORY_UP)?-1:1;
+                    if(!store.moveCategory(category.id,step))return;
+                    refreshRanking();
+                    createRows(); // The same positions now have different category icons and labels.
+                    renderedRow=-1;
+                    render();
+                    if(manager!=null&&manager.isShowing()){
+                        replaceCategoryItems(manager,categoryManagerItems(),Category.indexOfId(categories,category.id)+1);
+                    }
+                    List<String> next=categoryActions(category.id);
+                    int focus=next.indexOf(action);
+                    if(focus<0)focus=next.indexOf(step<0?MOVE_CATEGORY_DOWN:MOVE_CATEGORY_UP);
+                    replaceCategoryItems(actions,next,focus);
+                    break;
+            }
+        });
     }
 
     private void chooseCategoryIcon(Category category){
@@ -877,26 +1293,82 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
                         .setPositiveButton("Сбросить", (inner, action) -> { store.resetStatistics(); refreshRanking(); render(); }).setNegativeButton("Отмена", null).show()).show();
     }
 
-    private void showCategoryManager() {
-        List<String> choices = new ArrayList<>(); choices.add("+ Добавить категорию");
-        for (Category category : categories) choices.add(category.title);
-        dialog("Категории").setItems(choices.toArray(new String[0]), (d, which) -> {
-            if (which == 0) editCategory(null);
-            else { selectedRow = which - 1; selectedApp = 0; alternativeMode = false; render(); showCategorySettings(); }
-        }).setNegativeButton("Назад", null).show();
+    private List<String> categoryManagerItems(){
+        List<String> choices=new ArrayList<>();
+        choices.add(ADD_CATEGORY);
+        for(Category category:categories)choices.add(category.title);
+        return choices;
+    }
+    private void showCategoryManager(){
+        AlertDialog manager=dialog("Категории").setAdapter(categoryMenuAdapter(categoryManagerItems()),null)
+                .setNegativeButton("Назад",null).create();
+        manager.show();
+        manager.getListView().setOnItemClickListener((parent,view,index,id)->{
+            if(index==0)showNewCategory(manager);
+            else {
+                selectedRow=index-1;
+                selectedApp=0;alternativeMode=false;
+                render();showCategorySettings(manager);
+            }
+        });
     }
 
-    private void editCategory(Category category) {
+    private void showNewCategory(android.content.DialogInterface manager) {
+        List<Category> presets=Category.availablePresets(store.categories());
+        String[] labels=new String[presets.size()+1];
+        for(int i=0;i<presets.size();i++) labels[i]=presets.get(i).title;
+        labels[presets.size()]="Своё название…";
+        dialog("Новая категория",true).setItems(labels,(picker,index)->{
+            if(index==presets.size()){
+                editCategory(null,()->finishCategoryCreation(manager,picker,true));
+            }else if(store.addCategoryPreset(presets.get(index).id)){
+                finishCategoryCreation(manager,picker,false);
+            }else{
+                picker.dismiss();handler.post(()->{if(!isDestroyed()&&resumed)showNewCategory(manager);});
+            }
+        }).setNegativeButton("Назад",null).show();
+    }
+
+    private void finishCategoryCreation(android.content.DialogInterface manager,
+                                        android.content.DialogInterface picker, boolean customizeIcon) {
+        refreshRanking();updateNewCount();render();
+        picker.dismiss();manager.dismiss();
+        Category added=categories.get(categories.size()-1);
+        handler.post(()->{
+            if(isDestroyed()||!resumed)return;
+            showCategoryManager();
+            if(customizeIcon)chooseCategoryIcon(added);
+        });
+    }
+
+    private void editCategory(Category category){editCategory(category,null);}
+    private void editCategory(Category category,Runnable onAdded) {
         EditText input = new EditText(this); input.setSingleLine(); input.setTextSize(18); input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
+        input.setHint("Введите название");
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         if (category != null) input.setText(category.title);
-        AlertDialog edit = dialog(category == null ? "Новая категория" : "Название категории").setView(input).setPositiveButton("Сохранить", null).setNegativeButton("Отмена", null).create();
-        edit.setOnShowListener(d -> edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        LinearLayout field=dialogStyle.fields(input);
+        AlertDialog edit = dialog(category == null ? "Своё название" : "Название категории").setView(field)
+                .setPositiveButton("Сохранить", null).setNegativeButton("Отмена", null).create();
+        edit.show();
+        input.setOnEditorActionListener((view,action,event)->{
+            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
+            edit.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            return true;
+        });
+        edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String title = input.getText().toString().trim();
             if (title.isEmpty()) { input.setError("Введите название"); return; }
-            if (category == null) store.addCategory(title); else store.rename(category, title);
-            refreshRanking(); render(); edit.dismiss();
-            if(category==null)chooseCategoryIcon(categories.get(categories.size()-1));
-        })); edit.show();
+            if(category==null){
+                if(!store.addCategory(title)){input.setError("Категория с таким названием уже есть");return;}
+                edit.dismiss();
+                if(onAdded!=null)onAdded.run();
+            }else{
+                store.rename(category,title);
+                refreshRanking(); render(); edit.dismiss();
+            }
+        });
     }
 
     private void removeCategory(Category category) {
@@ -935,23 +1407,23 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         if(action.equals("cancelScenario")) scenarioRunner.cancel();
         else if(action.equals("resumeScenario")) scenarioRunner.resume();
         else if(action.equals("key")) {
-            updateInput(false);
             String key=command.getString("key"); int code;
             switch(key) {
                 case "UP":code=KeyEvent.KEYCODE_DPAD_UP;break; case "DOWN":code=KeyEvent.KEYCODE_DPAD_DOWN;break;
                 case "LEFT":code=KeyEvent.KEYCODE_DPAD_LEFT;break; case "RIGHT":code=KeyEvent.KEYCODE_DPAD_RIGHT;break;
                 case "OK":code=KeyEvent.KEYCODE_DPAD_CENTER;break; case "BACK":code=KeyEvent.KEYCODE_BACK;break;
-                case "HOME": dismissDialogs();returnToPrimary(); return new org.json.JSONObject().put("ok",true);
-                case "MENU": dismissDialogs();showDrawer();restoreFocus(null); return new org.json.JSONObject().put("ok",true);
-                case "LONG_OK": dismissDialogs();showCategorySettings();restoreFocus(null); return new org.json.JSONObject().put("ok",true);
+                case "HOME": goHome(); return new org.json.JSONObject().put("ok",true);
+                case "MENU": updateInput(false);remoteHint.input();dismissDialogs();showDrawer();restoreFocus(null); return new org.json.JSONObject().put("ok",true);
+                case "LONG_OK": updateInput(false);remoteHint.input();dismissDialogs();showQuickCategoryActions();restoreFocus(null); return new org.json.JSONObject().put("ok",true);
                 default: throw new AdminApi.Problem(400,"Неизвестная кнопка");
             }
+            updateInput(false);noteRemoteHint(code);
             AlertDialog current=activeDialog;
             if(current!=null && current.isShowing()) { WindowFocus.dispatch(current,code); }
             else { wakeIdle();dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code)); dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code)); }
         } else if(action.equals("select") || action.equals("launch")) {
             String id=command.getString("app"); AppEntry found=null;
-            for(AppEntry app:apps) if(app.id.equals(id)) found=app;
+            for(AppEntry app:apps) if(!store.isHidden(app)&&app.id.equals(id)) found=app;
             if(found==null) throw new AdminApi.Problem(404,"Приложение не найдено");
             int row=-1,column=0;
             for(int r=0;r<ranked.size();r++) for(int c=0;c<ranked.get(r).size();c++) if(ranked.get(r).get(c).id.equals(id)) { row=r;column=c; }

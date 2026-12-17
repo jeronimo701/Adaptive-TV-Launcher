@@ -26,6 +26,25 @@ public final class TorrentClient {
     private volatile HttpURLConnection active;
     private volatile boolean cancelled;
     public void cancel() { cancelled = true; HttpURLConnection connection = active; if (connection != null) connection.disconnect(); }
+    public static final class SearchResult {
+        public final List<Hit> hits;
+        public final boolean switchedToJackett;
+        SearchResult(List<Hit> hits, boolean switchedToJackett) {
+            this.hits = hits; this.switchedToJackett = switchedToJackett;
+        }
+    }
+    private static final class IncompatibleEndpoint extends IOException {
+        IncompatibleEndpoint(String message) { super(message); }
+    }
+    public SearchResult searchWithFallback(String base, String key, String query, boolean jackett,
+                                           java.util.function.BooleanSupplier current) throws Exception {
+        try {
+            return new SearchResult(search(base, key, query, jackett), false);
+        } catch (IncompatibleEndpoint error) {
+            if (jackett || cancelled || Thread.currentThread().isInterrupted() || !current.getAsBoolean()) throw error;
+            return new SearchResult(search(base, key, query, true), true);
+        }
+    }
     public List<Hit> search(String base, String key, String query, boolean jackett) throws Exception {
         String endpoint = jackett ? "/api/v2.0/indexers/all/results?query=" : "/api/v1.0/torrents?search=";
         HttpURLConnection connection = (HttpURLConnection) new URL(TorrentQuery.checkedBase(base) + endpoint + URLEncoder.encode(TorrentQuery.normalize(query), "UTF-8")).openConnection();
@@ -36,6 +55,8 @@ public final class TorrentClient {
             connection.setRequestProperty("User-Agent", "AdaptiveTV/0.6.6");
             if (!key.trim().isEmpty()) connection.setRequestProperty("X-Api-Key", key.trim());
             int code = connection.getResponseCode();
+            if (!jackett && (code == 404 || code == 405 || code == 410 || code == 415 || code == 501))
+                throw new IncompatibleEndpoint("HTTP " + code);
             if (code < 200 || code >= 300) throw new IOException("HTTP " + code + (code == 401 || code == 403 ? " · проверьте адрес и API-ключ" : " · сервер не вернул результаты"));
             try (InputStream input = connection.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192]; int count;
@@ -44,15 +65,55 @@ public final class TorrentClient {
                     if (output.size() + count > 8 * 1024 * 1024) throw new IOException("Ответ сервера слишком большой");
                     output.write(buffer, 0, count);
                 }
-                return parse(output.toString("UTF-8"));
+                String body = output.toString("UTF-8");
+                try {
+                    return parseResponse(body, jackett);
+                } catch (JSONException | IncompatibleEndpoint invalid) {
+                    throw new IncompatibleEndpoint("Источник вернул неподходящий формат ответа");
+                }
             }
         } finally { active = null; connection.disconnect(); }
     }
+    private static boolean hasResponseError(JSONObject object, String key) {
+        Object value = object.opt(key);
+        if (value == null || value == JSONObject.NULL || Boolean.FALSE.equals(value)) return false;
+        if (value instanceof JSONArray) return ((JSONArray) value).length() != 0;
+        if (value instanceof JSONObject) return ((JSONObject) value).length() != 0;
+        return !value.toString().trim().isEmpty();
+    }
     public static List<Hit> parse(String raw) throws JSONException, IOException {
+        return parseResponse(raw, false);
+    }
+    private static List<Hit> parseResponse(String raw, boolean jackett) throws JSONException, IOException {
         String text = raw.trim(); JSONArray array;
-        if (text.startsWith("[")) array = new JSONArray(text);
-        else { JSONObject object = new JSONObject(text); array = object.optJSONArray("Results"); if (array == null) array = object.optJSONArray("results"); }
-        if (array == null) throw new IOException("Ответ не содержит результатов JacRed / Jackett");
+        if (text.startsWith("﻿")) text = text.substring(1).trim();
+        org.json.JSONTokener tokener = new org.json.JSONTokener(text);
+        Object decoded = tokener.nextValue();
+        if (tokener.nextClean() != 0) throw new IncompatibleEndpoint("Лишние данные в ответе");
+        if (!jackett && decoded instanceof JSONArray) array = (JSONArray) decoded;
+        else if (decoded instanceof JSONObject) {
+            JSONObject object = (JSONObject) decoded;
+            array = object.optJSONArray("Results");
+            if (array == null) array = object.optJSONArray("results");
+            if (array != null && array.length() == 0 &&
+                    (!object.optBoolean("success", true) || hasResponseError(object, "Error")
+                     || hasResponseError(object, "error") || hasResponseError(object, "Errors")
+                     || hasResponseError(object, "errors"))) {
+                throw new IOException("Источник сообщил об ошибке");
+            }
+        } else array = null;
+        if (array == null) throw new IncompatibleEndpoint("Источник не вернул список результатов");
+        if (array.length() != 0) {
+            boolean knownRow = false;
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject row = array.optJSONObject(i);
+                if (row != null && (row.has("title") || row.has("Title"))
+                     && (row.has("magnet") || row.has("MagnetUri") || row.has("Link"))) {
+                    knownRow = true; break;
+                }
+            }
+            if (!knownRow) throw new IncompatibleEndpoint("Источник вернул неизвестные поля результатов");
+        }
         List<Hit> hits = new ArrayList<>();
         for (int i = 0; i < array.length(); i++) {
             JSONObject row = array.optJSONObject(i); if (row == null) continue;

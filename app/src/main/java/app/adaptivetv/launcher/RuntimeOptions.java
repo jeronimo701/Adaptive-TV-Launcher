@@ -13,7 +13,7 @@ final class RuntimeOptions {
     static final String[] SOURCES={"off","bing","reddit_earth","reddit_space"};
     static final String[] SOURCE_LABELS={"Без сетевых обоев","Bing · изображение дня","Reddit · EarthPorn (OAuth)","Reddit · SpacePorn (OAuth)"};
     static boolean managed(String key){for(String name:KEYS)if(name.equals(key))return true;return false;}
-    static JSONObject defaults()throws JSONException{return new JSONObject().put("idleMinutes",2).put("idlePercent",75).put("fontFamily","sans-serif").put("torrentApp","").put("inputMode","auto").put("startCategory","tv").put("touchGestures",true).put("wallpaperSource","off").put("wallpaperAuto",false).put("wallpaperHours",24).put("vpnApp","").put("vpnMode","open").put("vpnTunnel","").put("controlStyle","outline");}
+    static JSONObject defaults()throws JSONException{return new JSONObject().put("idleMinutes",2).put("idlePercent",75).put("fontFamily",FontChoice.DEFAULT).put("torrentApp","").put("inputMode","auto").put("startCategory","tv").put("touchGestures",true).put("wallpaperSource","off").put("wallpaperAuto",false).put("wallpaperHours",24).put("vpnApp","").put("vpnMode","open").put("vpnTunnel","").put("controlStyle","outline");}
     static void validate(JSONObject values,Set<String> categories)throws JSONException{
         for(String key:KEYS)if(values.has(key)){
             Object value=values.get(key);
@@ -22,7 +22,7 @@ final class RuntimeOptions {
             else if(key.equals("wallpaperHours")){if(!(value instanceof Integer)||(int)value<6||(int)value>168)throw new JSONException("Обновление обоев: от 6 до 168 часов");}
             else{
                 if(!(value instanceof String))throw new JSONException("Некорректный параметр: "+key);String text=(String)value;
-                if(key.equals("fontFamily")&&!java.util.Arrays.asList("sans-serif","serif","monospace","cursive","marck","custom").contains(text))throw new JSONException("Неизвестный шрифт");
+                if(key.equals("fontFamily")&&!java.util.Arrays.asList(FontChoice.DEFAULT,"sans-serif","serif","monospace","cursive","marck","custom").contains(text))throw new JSONException("Неизвестный шрифт");
                 if(key.equals("startCategory")&&!text.isEmpty()&&!categories.contains(text))throw new JSONException("Начальная категория отсутствует");
                 if(key.equals("torrentApp")&&!TorrentOpener.valid(text))throw new JSONException("Некорректное приложение для торрентов");
                 if(key.equals("inputMode")&&VisualStyle.index(INPUT_MODES,text)<0)throw new JSONException("Неизвестный режим ввода");
@@ -35,5 +35,7 @@ final class RuntimeOptions {
         }
         if(values.optString("vpnMode","open").equals("wireguard")&&!values.optString("vpnApp").equals("com.wireguard.android"))throw new JSONException("Автоподключение WireGuard требует выбрать WireGuard");
     }
+    static int homeRow(SharedPreferences prefs,java.util.List<Category> categories){return homeRow(prefs.getString("startCategory",""),categories);}
+    static int homeRow(String id,java.util.List<Category> categories){return Math.max(0,Category.indexOfId(categories,id));}
     static int initialRow(SharedPreferences prefs,java.util.List<Category> categories){String id=prefs.getString("startCategory","tv");for(int i=0;i<categories.size();i++)if(categories.get(i).id.equals(id))return i;return 0;}
 }

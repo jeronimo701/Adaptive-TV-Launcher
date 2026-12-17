@@ -27,7 +27,7 @@ public final class WebAdminActivity extends Activity {
         Button view=new Button(this); view.setText(title); view.setTextSize(15); view.setMinHeight(dp(52)); view.setTextColor(0xffedf2f3);
         GradientDrawable background=new GradientDrawable(); background.setColor(0xff1b2328); background.setCornerRadius(dp(10)); view.setBackground(background);
         StateListDrawable focus=new StateListDrawable(); GradientDrawable border=new GradientDrawable(); border.setColor(Color.TRANSPARENT); border.setCornerRadius(dp(10)); border.setStroke(dp(2),0xffa6dbc4);
-        focus.addState(new int[]{android.R.attr.state_focused},border); focus.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)); view.setForeground(focus); view.setOnClickListener(v -> action.run()); return view;
+        focus.addState(new int[]{android.R.attr.state_focused},border); focus.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)); view.setDefaultFocusHighlightEnabled(false);view.setForeground(focus); view.setOnClickListener(v -> action.run()); return view;
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);style=new ScreenStyle(this); runtime=WebRuntime.get(this); runtime.screen(this);
