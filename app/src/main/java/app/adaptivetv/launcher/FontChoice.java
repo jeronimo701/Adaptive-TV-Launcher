@@ -36,7 +36,7 @@ final class FontChoice {
         Typeface original=view.getTypeface();
         Typeface family=face(view.getContext());
         if(original==null)view.setTypeface(family);
-        else if(Build.VERSION.SDK_INT>=28)view.setTypeface(Typeface.create(family,original.getWeight(),original.isItalic()));
+        else if(Build.VERSION.SDK_INT>=28)view.setTypeface(Typeface.create(family,Math.max(1,Math.min(1000,original.getWeight())),original.isItalic()));
         else view.setTypeface(family,original.getStyle());
     }
 }

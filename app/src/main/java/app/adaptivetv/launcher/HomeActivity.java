@@ -1123,18 +1123,104 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     }
 
     private void chooseAppForCategory() {
-        Category destination = currentCategory();
-        List<AppEntry> available = menuApps();
-        Comparator<AppEntry> checkedFirst=Comparator.comparingInt((AppEntry app)->store.category(app).equals(destination.id)?0:1).thenComparing(app->app.label,String.CASE_INSENSITIVE_ORDER);
+        chooseAppsForCategory(currentCategory(), false);
+    }
+
+    private void chooseAppsForCategory(Category destination, boolean onlyUnassigned){
+        List<AppEntry> available = new ArrayList<>(menuApps());
+        if(onlyUnassigned)available.removeIf(app->{
+            String current=store.category(app);
+            return !current.equals(destination.id)&&!current.equals(Category.INBOX.id);
+        });
+        Comparator<AppEntry> checkedFirst=Comparator
+                .comparingInt((AppEntry app)->store.category(app).equals(destination.id)?0:1)
+                .thenComparing(app->app.label,String.CASE_INSENSITIVE_ORDER).thenComparing(app->app.id);
         available.sort(checkedFirst);
-        String[] names = new String[available.size()]; for (int i = 0; i < names.length; i++) names[i] = available.get(i).label;
-        boolean[] checked=new boolean[available.size()];
-        for(int i=0;i<checked.length;i++)checked[i]=store.category(available.get(i)).equals(destination.id);
-        dialog("Добавить в «" + destination.title + "»").setMultiChoiceItems(names,checked,(d,which,value)->{
-            if(value)store.assign(available.get(which),destination);
-            else if(store.category(available.get(which)).equals(destination.id))store.assign(available.get(which),Category.INBOX);
-            selectedApp=0;refreshRanking();render();
-        }).setNegativeButton("Готово",null).show();
+
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout rows=column();
+        rows.setPadding(dp(12),dp(4),dp(12),dp(4));
+        scroll.addView(rows);
+        if(available.isEmpty()) rows.addView(text("Нет доступных приложений",16,MUTED));
+        for(AppEntry app:available) {
+            LinearLayout row=panelRow(app.label,null,"tv");
+            row.setTag(app.id);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            TvSourceCheckBox check=new TvSourceCheckBox(this,theme);
+            check.setFocusable(false);
+            check.setClickable(false);
+            check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            check.setChecked(store.category(app).equals(destination.id));
+            row.addView(check,0,new LinearLayout.LayoutParams(dp(48),dp(48)));
+            row.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+                @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){
+                    super.onInitializeAccessibilityNodeInfo(host,info);
+                    info.setClassName(android.widget.CheckBox.class.getName());
+                    info.setText(app.label);
+                    info.setCheckable(true);
+                    info.setChecked(check.isChecked());
+                }
+            });
+            row.setOnClickListener(v->{
+                boolean focused=row.hasFocus();
+                int before=available.indexOf(app);
+                store.assign(app,check.isChecked()?Category.INBOX:destination);
+                check.setChecked(store.category(app).equals(destination.id));
+                row.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+                available.sort(checkedFirst);
+                int after=available.indexOf(app);
+                if(before!=after){
+                    int previousScrollY=scroll.getScrollY();
+                    rows.removeViewAt(before);
+                    rows.addView(row,after,new LinearLayout.LayoutParams(-1,-2));
+                    // Keep the cursor on the same position, not on the row that just moved.
+                    View replacement=focused?rows.getChildAt(before):null;
+                    if(replacement!=null)replacement.requestFocusFromTouch();
+                    android.view.ViewTreeObserver observer=scroll.getViewTreeObserver();
+                    observer.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
+                        @Override public boolean onPreDraw(){
+                            scroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                            // ScrollView may scroll automatically during layout. Do not undo newer D-pad moves.
+                            if(replacement==null||replacement.hasFocus())scroll.scrollTo(0,previousScrollY);
+                            return true;
+                        }
+                    });
+                }
+                selectedApp=0;
+                updateNewCount();refreshRanking();render();
+            });
+            rows.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        }
+        AlertDialog picker=dialog("Добавить в «" + destination.title + "»").setView(scroll)
+                .setNegativeButton("Готово",null).show();
+        View done=picker.getButton(AlertDialog.BUTTON_NEGATIVE);
+        for(int i=0;i<available.size();i++) {
+            View row=rows.getChildAt(i);
+            row.setOnKeyListener((view,key,event)->{
+                if(key!=KeyEvent.KEYCODE_DPAD_UP&&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
+                if(event.getAction()==KeyEvent.ACTION_DOWN){
+                    int next=rows.indexOfChild(view)+(key==KeyEvent.KEYCODE_DPAD_DOWN?1:-1);
+                    if(next>=0)focusCategoryPickerRow(next<rows.getChildCount()?rows.getChildAt(next):done);
+                }
+                return true;
+            });
+        }
+        done.setOnKeyListener((view,key,event)->{
+            if(key!=KeyEvent.KEYCODE_DPAD_UP||available.isEmpty())return false;
+            if(event.getAction()==KeyEvent.ACTION_DOWN)focusCategoryPickerRow(rows.getChildAt(rows.getChildCount()-1));
+            return true;
+        });
+        if(!available.isEmpty())rows.post(()->{
+            if(picker.isShowing()&&activeDialog==picker&&!touchInput())focusCategoryPickerRow(rows.getChildAt(0));
+        });
+    }
+
+    private void focusCategoryPickerRow(View row) {
+        row.requestFocusFromTouch();
+        row.post(()->{
+            if(row.hasFocus())row.requestRectangleOnScreen(new Rect(0,0,row.getWidth(),row.getHeight()),true);
+        });
     }
 
     private static final String MOVE_CATEGORY_UP = "Переместить категорию вверх";
@@ -1178,23 +1264,23 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         Category destination=currentCategory();
         dialog(destination.title,true).setItems(new String[]{"Добавить приложение","Перенести приложение","Основное приложение"},(d,index)->{
             if(index==2)choosePrimary();
-            else chooseQuickAssignment(destination,index==1);
+            else if(index==0)chooseAppsForCategory(destination,true);
+            else chooseQuickAssignment(destination);
         }).setNegativeButton("Назад",null).show();
     }
 
-    private void chooseQuickAssignment(Category destination,boolean move){
+    private void chooseQuickAssignment(Category destination){
         List<AppEntry> candidates=new ArrayList<>();
         for(AppEntry app:menuApps()){
             String current=store.category(app);
             if(current.equals(destination.id))continue;
             boolean unassigned=Category.INBOX.id.equals(current);
-            if(move?!unassigned:unassigned)candidates.add(app);
+            if(!unassigned)candidates.add(app);
         }
         candidates.sort(Comparator.comparing(app->app.label,String.CASE_INSENSITIVE_ORDER));
-        String title=move?"Перенести приложение":"Добавить приложение";
+        String title="Перенести приложение";
         if(candidates.isEmpty()){
-            dialog(title).setMessage(move?"В других категориях нет приложений для переноса."
-                    :"Нет приложений без категории.").setNegativeButton("Назад",null).show();
+            dialog(title).setMessage("В других категориях нет приложений для переноса.").setNegativeButton("Назад",null).show();
             return;
         }
         String[] names=new String[candidates.size()];
@@ -1202,7 +1288,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
             AppEntry app=candidates.get(i);
             String current=store.category(app);
             int index=Category.indexOfId(categories,current);
-            names[i]=move&&index>=0?app.label+" · "+categories.get(index).title:app.label;
+            names[i]=index>=0?app.label+" · "+categories.get(index).title:app.label;
         }
         dialog(title).setItems(names,(d,index)->{
             store.assign(candidates.get(index),destination);

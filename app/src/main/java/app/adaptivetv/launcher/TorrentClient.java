@@ -86,7 +86,7 @@ public final class TorrentClient {
     }
     private static List<Hit> parseResponse(String raw, boolean jackett) throws JSONException, IOException {
         String text = raw.trim(); JSONArray array;
-        if (text.startsWith("﻿")) text = text.substring(1).trim();
+        if (text.startsWith("\uFEFF")) text = text.substring(1).trim();
         org.json.JSONTokener tokener = new org.json.JSONTokener(text);
         Object decoded = tokener.nextValue();
         if (tokener.nextClean() != 0) throw new IncompatibleEndpoint("Лишние данные в ответе");
