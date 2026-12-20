@@ -130,7 +130,8 @@ public class TvSourcesDeviceTest {
                 int inputs=position(list,"Источники");
                 assertEquals(position(list,"Внешний вид")+1,inputs);
                 assertEquals(position(list,"Категории")+1,position(list,"Скрытые приложения"));
-                assertEquals(list.getListView().getCount()-2,position(list,"Сохранение и перенос"));
+                assertEquals(list.getListView().getCount()-3,position(list,"Сохранение и перенос"));
+                assertEquals(list.getListView().getCount()-2,position(list,"Проверить обновления"));
                 assertEquals(list.getListView().getCount()-1,position(list,"О лаунчере"));
                 list.getListView().performItemClick(null,inputs,inputs);
                 editor[0]=top(home);
