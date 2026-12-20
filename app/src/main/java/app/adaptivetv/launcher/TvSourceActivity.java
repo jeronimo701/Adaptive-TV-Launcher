@@ -16,6 +16,7 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -38,6 +39,7 @@ public final class TvSourceActivity extends Activity {
     private String inputId;
     private String label;
     private boolean viewing;
+    private boolean hdmiInput;
     private int selectedAction = 0;
 
     @Override public void onCreate(Bundle state) {
@@ -74,9 +76,12 @@ public final class TvSourceActivity extends Activity {
                 if (!viewing || !inputId.equals(id)) return;
                 handler.removeCallbacks(timeout);
                 overlay.setVisibility(View.GONE);
+                updateKeepScreenOn(true);
             }
             @Override public void onVideoUnavailable(String id, int reason) {
-                if (viewing && inputId.equals(id) && reason != TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING) {
+                if (!viewing || !inputId.equals(id)) return;
+                updateKeepScreenOn(false);
+                if (reason != TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING) {
                     handler.removeCallbacks(timeout);
                     handler.postDelayed(timeout, 4000);
                 }
@@ -103,6 +108,7 @@ public final class TvSourceActivity extends Activity {
             }
             renderMessage("Открываем источник…", null,false);
             tv.setVisibility(View.VISIBLE);
+            hdmiInput = info.getType() == TvInputInfo.TYPE_HDMI;
             viewing = true;
             handler.removeCallbacks(timeout);
             handler.postDelayed(timeout, 8000);
@@ -117,8 +123,17 @@ public final class TvSourceActivity extends Activity {
         super.onStop();
     }
 
+    private void updateKeepScreenOn(boolean videoAvailable) {
+        if (viewing && hdmiInput && videoAvailable) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
     private void stopViewing() {
         viewing = false;
+        updateKeepScreenOn(false);
         handler.removeCallbacks(timeout);
         if (tv != null) {
             tv.clearFocus();

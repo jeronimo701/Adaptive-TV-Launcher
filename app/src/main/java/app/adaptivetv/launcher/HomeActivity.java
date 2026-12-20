@@ -255,6 +255,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (focused && ready && !touchInput()) restoreFocus(null);
+        if (focused) handler.post(this::maybeRunStartupTarget);
         handler.post(this::updateIconMotion);
     }
     @Override protected void onNewIntent(Intent intent) {
@@ -464,7 +465,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
                 List<AppEntry> loaded = AppCatalog.load(getApplicationContext());
                 handler.post(() -> {
                     if (isDestroyed() || generation != loadGeneration) return;
-                    apps = loaded; store.reconcileInventory(apps); updateNewCount(); refreshRanking(); ready = true; render();if(getIntent().getBooleanExtra("openNew",false)){getIntent().removeExtra("openNew");showApps(true);}
+                    apps = loaded; store.reconcileInventory(apps); updateNewCount(); refreshRanking(); ready = true; render(); handler.post(this::maybeRunStartupTarget);if(getIntent().getBooleanExtra("openNew",false)){getIntent().removeExtra("openNew");showApps(true);}
                 });
             } catch (RuntimeException error) {
                 handler.post(() -> { if (!isDestroyed()) status.setText("Не удалось прочитать приложения. Откройте меню и обновите список."); });
@@ -896,6 +897,96 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
             }
         }).setNegativeButton("Назад",null).show();
     }
+    private record StartupOption(String id, String label) {}
+
+    private List<TvSources.Input> startupInputs() {
+        try {
+            return sourcePreferences().visible(TvSources.read(this)).stream()
+                    .filter(TvSources.Input::passthrough)
+                    .collect(java.util.stream.Collectors.toList());
+        } catch (RuntimeException unavailable) {
+            return java.util.Collections.emptyList();
+        }
+    }
+
+    private int startupBootCount() {
+        try { return Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, -1); }
+        catch (RuntimeException unavailable) { return -1; }
+    }
+
+    private boolean isDefaultHome() {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        android.content.pm.ResolveInfo resolved = getPackageManager().resolveActivity(home,
+                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        return resolved != null && resolved.activityInfo != null
+                && getComponentName().equals(new android.content.ComponentName(
+                        resolved.activityInfo.packageName, resolved.activityInfo.name));
+    }
+
+    private void showStartupSettings() {
+        var prefs = store.settings();
+        String selected = prefs.getString(StartupPolicy.TARGET, "");
+        List<StartupOption> choices = new ArrayList<>();
+        choices.add(new StartupOption("", "Выключен"));
+        for (TvSources.Input input : startupInputs()) {
+            choices.add(new StartupOption(StartupPolicy.INPUT + input.id(),
+                    "Вход: " + sourcePreferences().caption(input)));
+        }
+        for (AppEntry app : menuApps()) {
+            if (app.component != null && !getPackageName().equals(app.component.getPackageName())) {
+                choices.add(new StartupOption(StartupPolicy.APP + app.id, "Приложение: " + app.label));
+            }
+        }
+        int checked = -1;
+        String[] labels = new String[choices.size()];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = choices.get(i).label();
+            if (choices.get(i).id().equals(selected)) checked = i;
+        }
+        AlertDialog picker = dialog("Автозапуск после перезагрузки")
+                .setSingleChoiceItems(labels, checked, (dlg, index) -> {
+                    prefs.edit().putString(StartupPolicy.TARGET, choices.get(index).id())
+                            .putInt(StartupPolicy.HANDLED_BOOT, startupBootCount()).apply();
+                    dlg.dismiss();
+                }).setNegativeButton("Назад", null).create();
+        trackDialog(picker);
+        picker.show();
+    }
+
+    private void maybeRunStartupTarget() {
+        if (!resumed || !ready || isFinishing() || isDestroyed() || !hasWindowFocus()
+                || !isHomeIntent(getIntent()) || (activeDialog != null && activeDialog.isShowing())
+                || getIntent().getBooleanExtra("openNew", false)) return;
+        var prefs = store.settings();
+        String target = prefs.getString(StartupPolicy.TARGET, "");
+        if (target.isEmpty()) return;
+        int boot = startupBootCount();
+        if (!StartupPolicy.shouldLaunch(target, boot, prefs.getInt(StartupPolicy.HANDLED_BOOT, -1),
+                true) || !isDefaultHome()) return;
+        // Mark before handoff so Home/Back, process restart or a failing target cannot loop.
+        if (!prefs.edit().putInt(StartupPolicy.HANDLED_BOOT, boot).commit()) return;
+        if (StartupPolicy.is(target, StartupPolicy.APP)) {
+            for (AppEntry app : menuApps()) {
+                if (target.equals(StartupPolicy.APP + app.id) && app.component != null
+                        && !getPackageName().equals(app.component.getPackageName())) {
+                    if (launch(app)) return;
+                    break;
+                }
+            }
+        } else {
+            for (TvSources.Input input : startupInputs()) {
+                if (target.equals(StartupPolicy.INPUT + input.id())) {
+                    try {
+                        launchTvSource(input, sourcePreferences().caption(input));
+                        return;
+                    } catch (RuntimeException unavailable) { break; }
+                }
+            }
+        }
+        android.widget.Toast.makeText(this, "Не удалось открыть выбранное в автозапуске. Можно изменить выбор в настройках.",
+                android.widget.Toast.LENGTH_LONG).show();
+    }
+
     private boolean returnToSettings;
     private void openSettingsScreen(Class<? extends Activity> type){returnToSettings=true;dismissDialogs();startActivity(new Intent(this,type));}
     private record SettingsItem(String label, Runnable open) {}
@@ -903,6 +994,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
         SettingsItem[] items={
             new SettingsItem("Внешний вид",()->openSettingsScreen(ThemeEditorActivity.class)),
             new SettingsItem("Источники",this::showTvSourceSettings),
+            new SettingsItem("Автозапуск",this::showStartupSettings),
             new SettingsItem("Поведение и запуск",()->openSettingsScreen(PreferencesActivity.class)),
             new SettingsItem("Режим ввода",this::showInputMode),
             new SettingsItem("Сценарии",this::showScenarios),
@@ -911,6 +1003,7 @@ public final class HomeActivity extends Activity implements WebRuntime.RemoteTar
             new SettingsItem("Веб-управление",()->openSettingsScreen(WebAdminActivity.class)),
             new SettingsItem("Настройки Android",()->{dismissDialogs();launch(new AppEntry("@settings","Настройки Android",null));}),
             new SettingsItem("Сохранение и перенос",this::showBackupMenu),
+            new SettingsItem("Проверить обновления",()->openSettingsScreen(LauncherUpdateActivity.class)),
             new SettingsItem("О лаунчере",this::showAbout)
         };
         String[] labels=new String[items.length];

@@ -1,12 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="com.wireguard.android.permission.CONTROL_TUNNELS" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <queries>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="content" android:mimeType="application/vnd.android.package-archive" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="content" android:host="android.media.tv" android:mimeType="vnd.android.cursor.dir/channel" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="content" android:host="android.media.tv" android:mimeType="vnd.android.cursor.item/channel" /></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="magnet"/></intent>
@@ -21,6 +23,8 @@
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
     </queries>
     <application android:name=".LauncherApplication" android:label="Adaptive TV" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:banner="@drawable/tv_banner" android:theme="@style/AppTheme" android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="true">
+        <activity android:name=".LauncherUpdateActivity" android:exported="false" android:screenOrientation="landscape" />
+        <provider android:name=".LauncherApkProvider" android:authorities="${applicationId}.update-apk" android:exported="false" android:grantUriPermissions="true" />
         <activity android:name=".TvSourceActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".PreferencesActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".ThemeEditorActivity" android:exported="false" android:screenOrientation="landscape" />
